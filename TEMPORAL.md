@@ -64,5 +64,6 @@ without executing anything. `--workers` accepts any comma subset of
   deployment records at temporal proxy/auth URLs needs setup-flow
   support and is a follow-up.
 - Panel apps stay on staging in v1 (different deploy mechanism).
-- `scripts/` is unversioned shared tooling (root has no git); the ledger
-  and key files are local-only and must never be committed anywhere.
+- `scripts/` lives in the private `mountaintops/scripts` repo; the
+  ledger and key files are local-only (gitignored) and must never be
+  committed.
