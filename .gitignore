@@ -1,0 +1,6 @@
+# Local-only temporal state (holds the web unlock key) — never commit.
+.temporal-state.json*
+.temporal-web-key-*.txt
+# Python bytecode.
+__pycache__/
+*.pyc
