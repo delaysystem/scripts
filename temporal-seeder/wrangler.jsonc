@@ -1,0 +1,8 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tubot-temporal-seeder",
+  "main": "worker.ts",
+  "compatibility_date": "2026-10-06",
+  "workers_dev": true,
+  "services": [{"binding": "SF_PROXY", "service": "tubot-sf-proxy-staging", "entrypoint": "ProxyAdmin"}]
+}

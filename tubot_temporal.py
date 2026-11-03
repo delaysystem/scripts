@@ -20,11 +20,12 @@ Reuse notes (verified in-tree, not invented):
 Secrets: generated mesh keys are uploaded via a 0600 temp `--secrets-file`
 (never on the command line). Operator keys (staging encryption/provider
 values, which are write-only in Cloudflare and cannot be derived) may be
-merged in via `--secrets-file`. Only the web unlock key is retained, in
-the 0600 ledger, for `e2e-env`.
+merged in via `--secrets-file`. Only the web unlock key and the seeder key
+are retained, in the 0600 ledger, for `e2e-env`.
 """
 
 import argparse
+import base64
 import copy
 import fcntl
 import hashlib
@@ -113,8 +114,21 @@ ECOSYSTEM = {
         "health": "/",
         "want": None,
     },
+    # Twin-less temporal-only member (no staging counterpart): bridges the
+    # e2e harness to the temporal proxy's ProxyAdmin.register RPC, which is
+    # reachable only via service binding. Proxy registrations live in the
+    # REGISTRATIONS DO namespace (per-worker-script), so staging-panel
+    # registrations are invisible to the temporal proxy; the seeder creates
+    # mesh-local ones. Never deployed outside `up`.
+    "seeder": {
+        "dir": "scripts/temporal-seeder",
+        "config": "wrangler.jsonc",
+        "build": [],
+        "health": "/",
+        "want": 200,
+    },
 }
-DEPLOY_ORDER = ["data360", "auth", "searcher", "gateway", "web", "proxy"]
+DEPLOY_ORDER = ["data360", "auth", "searcher", "gateway", "web", "proxy", "seeder"]
 
 # (worker id, var name) groups sharing one generated value. Pairings from
 # docs/secret-inventory.md; DATA360_INTERNAL_KEY is held by both ends
@@ -131,11 +145,23 @@ SECRET_PAIRS = [
     [("auth", "DATA360_INTERNAL_KEY"), ("data360", "DATA360_INTERNAL_KEY")],
 ]
 # Singletons (no peer): web tester unlock (sent as x-web-staging-key,
-# agentcode/web/worker.ts:277) and the searcher sweep secret.
+# agentcode/web/worker.ts:277), the searcher sweep secret, the proxy's
+# session-sealing key (tubot-sf-proxy/src/index.ts seals visitor refs with
+# it; fresh per up is safe — temporal sessions are ephemeral), and the
+# temporal seeder's caller key (scripts/temporal-seeder/worker.ts).
 SECRET_SINGLETONS = [
     ("web", "WEB_STAGING_UNLOCK_KEY"),
     ("searcher", "SWEEP_SHARED_SECRET"),
+    ("proxy", "PROXY_ENCRYPTION_KEY"),
+    ("seeder", "SEEDER_KEY"),
 ]
+# Singleton value formats. Default is 64-char hex (fine for HMAC/compare
+# keys); PROXY_ENCRYPTION_KEY must be standard-base64 of exactly 32 bytes
+# (tubot-sf-proxy/src/crypto.ts key(): atob() then AES-GCM import — hex
+# decodes to 48 bytes and throws proxy_encryption_key_invalid).
+SECRET_SINGLETON_FORMATS = {
+    "PROXY_ENCRYPTION_KEY": "b64-32",
+}
 WEB_UNLOCK_VAR = "WEB_STAGING_UNLOCK_KEY"
 
 DEPLOY_URL_RE = re.compile(r"https://([A-Za-z0-9.-]+\.workers\.dev)")
@@ -293,16 +319,25 @@ def plan_names(slug):
     return names, aliases
 
 
+SEEDER_KEY_VAR = "SEEDER_KEY"
+
+
 def gen_mesh_secrets():
-    """Random per-up mesh keys. Returns (per_worker dict, web_unlock_key)."""
+    """Random per-up mesh keys. Returns (per_worker dict, web_unlock_key,
+    seeder_key)."""
     per_worker = {wid: {} for wid in ECOSYSTEM}
     for group in SECRET_PAIRS:
         value = secrets.token_hex(32)
         for wid, var in group:
             per_worker[wid][var] = value
     for wid, var in SECRET_SINGLETONS:
-        per_worker[wid][var] = secrets.token_hex(32)
-    return per_worker, per_worker["web"][WEB_UNLOCK_VAR]
+        if SECRET_SINGLETON_FORMATS.get(var) == "b64-32":
+            per_worker[wid][var] = base64.b64encode(
+                secrets.token_bytes(32)).decode("ascii")
+        else:
+            per_worker[wid][var] = secrets.token_hex(32)
+    return (per_worker, per_worker["web"][WEB_UNLOCK_VAR],
+            per_worker["seeder"][SEEDER_KEY_VAR])
 
 
 def parse_operator_secrets(path):
@@ -431,6 +466,19 @@ def key_file_path(slug):
 
 def write_key_file(slug, key):
     path = key_file_path(slug)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(key + "\n")
+    return path
+
+
+def seeder_key_file_path(slug):
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        f".temporal-seeder-key-{slug}.txt")
+
+
+def write_seeder_key_file(slug, key):
+    path = seeder_key_file_path(slug)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(key + "\n")
@@ -591,7 +639,7 @@ def cmd_up(args):
         raise SystemExit(f"branch {args.branch} was tracked with slug "
                          f"{ledger['slug']}, now {slug}; run down first")
     operator = parse_operator_secrets(args.secrets_file) if args.secrets_file else {}
-    mesh, web_key = gen_mesh_secrets()
+    mesh, web_key, seeder_key = gen_mesh_secrets()
     # Mesh owns its var names on EVERY worker: an operator value for a
     # mesh-managed name must never be uploaded anywhere, or workers where
     # mesh lacks that var get poisoned with a foreign (staging) value while
@@ -614,11 +662,13 @@ def cmd_up(args):
                        args.skip_install, args.skip_build, True)
         print("e2e-env would export E2E_GATEWAY=<gateway url> "
               "E2E_WEB_BASE=<web url> E2E_ALLOW_TEMPORAL=1 "
-              "WEB_STAGING_KEY_FILE=<key file>")
+              "WEB_STAGING_KEY_FILE=<key file> E2E_SEEDER=<seeder url> "
+              "E2E_SEEDER_KEY_FILE=<seeder key file>")
         return 0
     with locked_state() as state:
         entry = {"slug": slug, "created_at": now_iso(), "updated_at": now_iso(),
-                 "rev": {}, "web_unlock_key": web_key, "workers": {}}
+                 "rev": {}, "web_unlock_key": web_key,
+                 "seeder_key": seeder_key, "workers": {}}
         by_temporal = {tname: wid for wid, tname in names.items()}
         live = set(present)
 
@@ -691,7 +741,8 @@ def cmd_up(args):
         entry["updated_at"] = now_iso()
         state["branches"][args.branch] = entry
     key_path = write_key_file(slug, web_key)
-    print(f"slug={slug} key_file={key_path}")
+    seeder_key_path = write_seeder_key_file(slug, seeder_key)
+    print(f"slug={slug} key_file={key_path} seeder_key_file={seeder_key_path}")
     print(f"E2E_GATEWAY={entry['workers'].get('gateway', {}).get('url') or '-'}")
     print(f"E2E_WEB_BASE={entry['workers'].get('web', {}).get('url') or '-'}")
     if failures:
@@ -743,6 +794,7 @@ def cmd_list(args):
         redacted = copy.deepcopy(state["branches"])
         for entry in redacted.values():
             entry.pop("web_unlock_key", None)
+            entry.pop("seeder_key", None)
         print(json.dumps(redacted, indent=2))
         return 0
     if not state["branches"]:
@@ -770,16 +822,25 @@ def cmd_e2e_env(args):
     workers = entry.get("workers", {})
     gateway = (workers.get("gateway") or {}).get("url") or ""
     web = (workers.get("web") or {}).get("url") or ""
-    if not gateway or not web:
-        raise SystemExit(f"branch {args.branch} lacks gateway/web URLs "
-                         "(run up --workers gateway,web first)")
+    seeder = (workers.get("seeder") or {}).get("url") or ""
+    if not gateway or not web or not seeder:
+        raise SystemExit(f"branch {args.branch} lacks gateway/web/seeder URLs "
+                         "(re-run up to provision the seeder)")
     key_path = key_file_path(entry["slug"])
     if not os.path.exists(key_path):
         write_key_file(entry["slug"], entry["web_unlock_key"])
+    seeder_key_path = seeder_key_file_path(entry["slug"])
+    if not os.path.exists(seeder_key_path):
+        if not entry.get("seeder_key"):
+            raise SystemExit(f"branch {args.branch} ledger lacks seeder_key "
+                             "(re-run up to provision the seeder)")
+        write_seeder_key_file(entry["slug"], entry["seeder_key"])
     lines = [f"export E2E_GATEWAY={gateway}",
              f"export E2E_WEB_BASE={web}",
              "export E2E_ALLOW_TEMPORAL=1",
-             f"export WEB_STAGING_KEY_FILE={key_path}"]
+             f"export WEB_STAGING_KEY_FILE={key_path}",
+             f"export E2E_SEEDER={seeder}",
+             f"export E2E_SEEDER_KEY_FILE={seeder_key_path}"]
     if args.export:
         print("\n".join(lines))
     else:

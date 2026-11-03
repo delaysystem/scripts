@@ -1,6 +1,7 @@
-# Local-only temporal state (holds the web unlock key) — never commit.
+# Local-only temporal state (holds the web unlock + seeder keys) — never commit.
 .temporal-state.json*
 .temporal-web-key-*.txt
+.temporal-seeder-key-*.txt
 # Python bytecode.
 __pycache__/
 *.pyc
