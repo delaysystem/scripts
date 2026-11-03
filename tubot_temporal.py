@@ -124,7 +124,8 @@ SECRET_PAIRS = [
     [("searcher", "SF_AUTH_CALLER_KEY"), ("auth", "AUTH_CALLER_KEY_SEARCHER")],
     [("gateway", "SF_AUTH_CALLER_KEY"), ("web", "SF_AUTH_CALLER_KEY"),
      ("auth", "AUTH_CALLER_KEY_AGENTCODE")],
-    [("gateway", "SEARCHER_CALLER_KEY"), ("searcher", "SEARCHER_CALLER_KEY_AGENTCODE")],
+    [("gateway", "SEARCHER_CALLER_KEY"), ("web", "SEARCHER_CALLER_KEY"),
+     ("searcher", "SEARCHER_CALLER_KEY_AGENTCODE")],
     [("proxy", "AGENT_RPC_KEY"), ("gateway", "PROXY_AGENT_CALLER_KEY")],
     [("data360", "SF_AUTH_CALLER_KEY"), ("auth", "AUTH_CALLER_KEY_DATA360")],
     [("auth", "DATA360_INTERNAL_KEY"), ("data360", "DATA360_INTERNAL_KEY")],
@@ -591,12 +592,16 @@ def cmd_up(args):
                          f"{ledger['slug']}, now {slug}; run down first")
     operator = parse_operator_secrets(args.secrets_file) if args.secrets_file else {}
     mesh, web_key = gen_mesh_secrets()
-    for key in operator:
-        for wid in wanted:
-            if key in mesh[wid]:
-                err(f"warning: operator secrets-file {key} ignored for {wid} "
-                    "(mesh key wins)")
-                break
+    # Mesh owns its var names on EVERY worker: an operator value for a
+    # mesh-managed name must never be uploaded anywhere, or workers where
+    # mesh lacks that var get poisoned with a foreign (staging) value while
+    # their peers verify with mesh values (live 401s, 2026-11-03).
+    mesh_names = {var for wid in mesh for var in mesh[wid]}
+    for key in list(operator):
+        if key in mesh_names:
+            err(f"warning: operator secrets-file {key} dropped "
+                "(mesh-managed: operator values would poison peer workers)")
+            del operator[key]
     if args.dry_run:
         print(f"branch={args.branch} slug={slug} subdomain={subdomain}")
         for wid in wanted:
