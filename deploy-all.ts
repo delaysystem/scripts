@@ -351,6 +351,7 @@ ${BOLD}PROJECT SELECTION:${RESET}
                          ${DIM}(gateway, brain, sf-system, sf-proxy, panel, sf-package)${RESET}
   ${GREEN}--all${RESET}                Deploy all 11 projects across the workspace ${DIM}(core + satellite)${RESET}
   ${GREEN}--changed${RESET}            Detect git changes and deploy ONLY modified projects in parallel
+                         ${DIM}(per-project repos; no parent git needed — cwds without a repo are skipped loudly)${RESET}
   ${GREEN}--only <projects>${RESET}    Comma-separated list of projects to deploy ${DIM}(e.g. --only brain,gateway)${RESET}
   ${GREEN}--skip <projects>${RESET}    Comma-separated list of projects to skip ${DIM}(e.g. --skip sf-package)${RESET}
   ${GREEN}--list${RESET}               List all recognized projects and exit
@@ -436,43 +437,68 @@ function parseArgs(args: string[]): CliOptions {
 // ============================================================================
 // Git Change Detection
 // ============================================================================
-async function hasGitChanges(project: ProjectConfig): Promise<boolean> {
-  const fullPath = join(ROOT_DIR, project.cwd);
-  try {
-    const proc = Bun.spawn([
-      "git", "-c", "core.fileMode=false", "status", "--porcelain", "--", ".",
-      ...(project.gitStatusExclude ?? []).map((path) => `:(exclude)${path}`),
-    ], {
-      cwd: fullPath,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const output = (await new Response(proc.stdout).text()).trim();
-    await proc.exited;
-    if (output.length > 0) return true;
+// Change detection is per-project: each project cwd carries its OWN git
+// repo and no parent/root repo is required. A cwd with no repo (or no
+// checkout dir, in partial snapshots) is skipped LOUDLY — never silently
+// read as "clean". Selection semantics otherwise unchanged.
+export const CHANGED_COMMIT_WINDOW_SEC = 900;
 
-    // Check if the most recent commit in this repo was made recently (within last 15 mins)
-    const commitProc = Bun.spawn([
-      "git", "log", "-1", "--format=%ct", "--", ".",
-      ...(project.gitStatusExclude ?? []).map((path) => `:(exclude)${path}`),
-    ], {
-      cwd: fullPath,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const commitTimestamp = (await new Response(commitProc.stdout).text()).trim();
-    await commitProc.exited;
-    if (commitTimestamp) {
-      const commitAgeSec = Math.floor(Date.now() / 1000) - parseInt(commitTimestamp, 10);
-      if (commitAgeSec >= 0 && commitAgeSec < 900) {
-        return true;
-      }
-    }
-
-    return false;
-  } catch {
+export async function gitDirHasChanges(
+  absDir: string,
+  tag: string,
+  excludes: string[] = [],
+): Promise<boolean> {
+  if (!existsSync(absDir)) {
+    console.log(`${DIM}[${tag}] no checkout dir; skipping change detection${RESET}`);
     return false;
   }
+  const probe = Bun.spawnSync(["git", "-C", absDir, "rev-parse", "--git-dir"], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (probe.exitCode !== 0) {
+    console.log(
+      `${YELLOW}[${tag}] no git repo here; skipping change detection (use --only to force)${RESET}`,
+    );
+    return false;
+  }
+  const excludeArgs = excludes.map((path) => `:(exclude)${path}`);
+  try {
+    const proc = Bun.spawn(
+      ["git", "-c", "core.fileMode=false", "status", "--porcelain", "--", ".", ...excludeArgs],
+      { cwd: absDir, stdout: "pipe", stderr: "pipe" },
+    );
+    const output = (await new Response(proc.stdout).text()).trim();
+    const statusCode = await proc.exited;
+    if (statusCode !== 0) {
+      console.log(
+        `${YELLOW}[${tag}] git status failed (exit ${statusCode}); treating as unchanged${RESET}`,
+      );
+      return false;
+    }
+    if (output.length > 0) return true;
+
+    // Most recent commit newer than the window counts as changed.
+    // A failing log after a clean status means "no commits yet" — clean.
+    const commitProc = Bun.spawn(
+      ["git", "log", "-1", "--format=%ct", "--", ".", ...excludeArgs],
+      { cwd: absDir, stdout: "pipe", stderr: "pipe" },
+    );
+    const commitTimestamp = (await new Response(commitProc.stdout).text()).trim();
+    const logCode = await commitProc.exited;
+    if (logCode !== 0 || !commitTimestamp) return false;
+    const commitAgeSec = Math.floor(Date.now() / 1000) - parseInt(commitTimestamp, 10);
+    return commitAgeSec >= 0 && commitAgeSec < CHANGED_COMMIT_WINDOW_SEC;
+  } catch (e) {
+    console.log(
+      `${YELLOW}[${tag}] git spawn failed (${String(e).slice(0, 120)}); treating as unchanged${RESET}`,
+    );
+    return false;
+  }
+}
+
+export async function hasGitChanges(project: ProjectConfig): Promise<boolean> {
+  return gitDirHasChanges(join(ROOT_DIR, project.cwd), project.id, project.gitStatusExclude ?? []);
 }
 
 // ============================================================================
