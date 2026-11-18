@@ -121,7 +121,7 @@ export const PROJECTS: ProjectConfig[] = [
     id: "sf-proxy",
     name: "Proxy Worker",
     category: "core",
-    cwd: "test-client/tubot-sf-proxy",
+    cwd: "tubot-sf-proxy",
     aliases: ["tubot-sf-proxy", "sf-proxy", "proxy"],
     color: GREEN,
     getDeployCmd: () => "bun install && bunx wrangler deploy",
