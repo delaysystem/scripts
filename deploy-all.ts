@@ -79,6 +79,9 @@ export interface ProjectConfig {
   aliases: string[];
   color: string;
   gitStatusExclude?: string[];
+  // Legacy projects are excluded from --core/--all/--changed and deploy only
+  // via explicit --only <id>. Used for the retired panel/ checkout.
+  legacyOptIn?: boolean;
   getDeployCmd: (options: { sfOrg: string }) => string;
   getDryRunCmd: (options: { sfOrg: string }) => string;
 }
@@ -87,36 +90,9 @@ const ROOT_DIR = resolve(import.meta.dir, "..");
 
 export const PROJECTS: ProjectConfig[] = [
   // --- Core Services (AGENTS.md / GEMINI.md) ---
-  {
-    id: "gateway",
-    name: "Gateway Worker",
-    category: "core",
-    cwd: "tubot-new-gateway",
-    aliases: ["tubot-new-gateway", "new-gateway", "tubot-gateway", "gateway", "gw"],
-    color: CYAN,
-    getDeployCmd: () => "bun install && bunx wrangler deploy",
-    getDryRunCmd: () => "bun install && bunx wrangler deploy --dry-run",
-  },
-  {
-    id: "brain",
-    name: "Brain Worker",
-    category: "core",
-    cwd: "tubot-brain",
-    aliases: ["tubot-brain", "brain"],
-    color: MAGENTA,
-    getDeployCmd: () => "bun install && bun run prebuild && bunx wrangler deploy",
-    getDryRunCmd: () => "bun install && bun run prebuild && bunx wrangler deploy --dry-run",
-  },
-  {
-    id: "sf-system",
-    name: "Salesforce System Worker",
-    category: "core",
-    cwd: "tubot-sf-system",
-    aliases: ["tubot-sf-system", "sf-system", "system"],
-    color: BLUE,
-    getDeployCmd: () => "bun install && bunx wrangler deploy",
-    getDryRunCmd: () => "bun install && bunx wrangler deploy --dry-run",
-  },
+  // NOTE (ARCH-07): tubot-new-gateway, tubot-brain, tubot-sf-system and the
+  // other entries removed below have no checkout dir in this workspace
+  // (verified absent); they were dropped so --core/--all never target them.
   {
     id: "sf-proxy",
     name: "Proxy Worker",
@@ -129,11 +105,12 @@ export const PROJECTS: ProjectConfig[] = [
   },
   {
     id: "panel",
-    name: "Panel Application",
+    name: "Panel Application (legacy)",
     category: "core",
     cwd: "panel",
     aliases: ["panel", "dashboard"],
     color: YELLOW,
+    legacyOptIn: true,
     getDeployCmd: () => "bun install && bun run deploy",
     getDryRunCmd: () => "bun install && bun run build:prod",
   },
@@ -154,26 +131,6 @@ export const PROJECTS: ProjectConfig[] = [
     cwd: "tubot-sf-auth",
     aliases: ["tubot-sf-auth", "sf-auth"],
     color: BRIGHT_BLUE,
-    getDeployCmd: () => "bun install && bunx wrangler deploy",
-    getDryRunCmd: () => "bun install && bunx wrangler deploy --dry-run",
-  },
-  {
-    id: "sf-tools",
-    name: "Salesforce Tools Worker",
-    category: "core",
-    cwd: "tubot-sf-tools",
-    aliases: ["tubot-sf-tools", "sf-tools", "tools"],
-    color: BRIGHT_CYAN,
-    getDeployCmd: () => "bun install && bunx wrangler deploy",
-    getDryRunCmd: () => "bun install && bunx wrangler deploy --dry-run",
-  },
-  {
-    id: "retrieve64",
-    name: "Retrieve64 Worker",
-    category: "core",
-    cwd: "retrieve64",
-    aliases: ["retrieve64", "retrieve"],
-    color: BRIGHT_CYAN,
     getDeployCmd: () => "bun install && bunx wrangler deploy",
     getDryRunCmd: () => "bun install && bunx wrangler deploy --dry-run",
   },
@@ -210,26 +167,6 @@ export const PROJECTS: ProjectConfig[] = [
     getDryRunCmd: () => "bun install && bun run build",
   },
   {
-    id: "museum",
-    name: "Museum 3D Experience",
-    category: "satellite",
-    cwd: "museum",
-    aliases: ["museum"],
-    color: BRIGHT_GREEN,
-    getDeployCmd: () => "bun install && bun run deploy",
-    getDryRunCmd: () => "bun install && bun run build",
-  },
-  {
-    id: "debug-client",
-    name: "Debug Client Application",
-    category: "satellite",
-    cwd: "debug-client",
-    aliases: ["debug-client", "debug"],
-    color: BRIGHT_BLUE,
-    getDeployCmd: () => "bun install && bun run deploy",
-    getDryRunCmd: () => "bun install && bun run build",
-  },
-  {
     id: "afx",
     name: "Agentforce Experience (AFX)",
     category: "satellite",
@@ -238,16 +175,6 @@ export const PROJECTS: ProjectConfig[] = [
     color: RED,
     getDeployCmd: () => "bun install && bun run build && bunx wrangler deploy",
     getDryRunCmd: () => "bun install && bun run build",
-  },
-  {
-    id: "needle",
-    name: "TuBot Needle 3 Worker",
-    category: "satellite",
-    cwd: "tubot-needle",
-    aliases: ["tubot-needle", "needle"],
-    color: BRIGHT_GREEN,
-    getDeployCmd: () => "bun install && bunx wrangler deploy",
-    getDryRunCmd: () => "bun install && bunx wrangler deploy --dry-run",
   },
   {
     id: "laya",
@@ -284,38 +211,53 @@ export const PROJECTS: ProjectConfig[] = [
     name: "TuBot Agent Code CEL Worker",
     category: "core",
     cwd: "n-cel",
-    aliases: ["n-cel", "tubot-agentcode", "agentcode", "cel"],
+    aliases: ["n-cel", "cel"],
     color: BRIGHT_GREEN,
     getDeployCmd: () => "bun install && bun run build:wasm && bunx wrangler deploy",
     getDryRunCmd: () => "bun install && bun run build:wasm && bunx wrangler deploy --dry-run",
   },
+
+  // --- Real projects missing from the target list (ARCH-07) ---
+  // Each has a checkout dir + wrangler.jsonc and `"deploy": "wrangler deploy"`
+  // in its package.json, so the sibling-worker commands below apply as-is.
+  // Satellite category is deliberate: the default --core set stays 6.
   {
-    id: "sf-parser",
-    name: "TuBot Salesforce Parser Worker",
-    category: "core",
-    cwd: "tubot-sf-parser",
-    aliases: ["tubot-sf-parser", "sf-parser", "parser"],
+    id: "payments",
+    name: "Payments Worker",
+    category: "satellite",
+    cwd: "payments",
+    aliases: ["payments", "billing"],
+    color: GREEN,
+    getDeployCmd: () => "bun install && bunx wrangler deploy",
+    getDryRunCmd: () => "bun install && bunx wrangler deploy --dry-run",
+  },
+  {
+    id: "action-searcher",
+    name: "1Action Searcher Worker",
+    category: "satellite",
+    cwd: "1action-searcher",
+    aliases: ["1action-searcher", "action-searcher", "searcher"],
     color: CYAN,
     getDeployCmd: () => "bun install && bunx wrangler deploy",
     getDryRunCmd: () => "bun install && bunx wrangler deploy --dry-run",
   },
   {
-    id: "flash-agent-script",
-    name: "Flash AgentScript Compatibility Worker",
-    category: "core",
-    cwd: "flash-agent-script",
-    aliases: ["flash-agent-script", "flash-agent", "compatibility-worker"],
-    color: BRIGHT_YELLOW,
+    id: "conversation-api",
+    name: "1Conversation API Worker",
+    category: "satellite",
+    cwd: "1conversation-api",
+    aliases: ["1conversation-api", "conversation-api"],
+    color: MAGENTA,
     getDeployCmd: () => "bun install && bunx wrangler deploy",
     getDryRunCmd: () => "bun install && bunx wrangler deploy --dry-run",
   },
   {
-    id: "flash-new-retrieve",
-    name: "Flash New Retrieve Worker",
-    category: "core",
-    cwd: "flash-new-retrieve",
-    aliases: ["flash-new-retrieve", "flash-retrieve", "retrieve-worker"],
-    color: GREEN,
+    id: "agentcode",
+    name: "AgentCode Worker",
+    category: "satellite",
+    cwd: "agentcode",
+    aliases: ["agentcode", "tubot-agentcode"],
+    color: BLUE,
     getDeployCmd: () => "bun install && bunx wrangler deploy",
     getDryRunCmd: () => "bun install && bunx wrangler deploy --dry-run",
   },
@@ -348,11 +290,12 @@ ${BOLD}USAGE:${RESET}
 
 ${BOLD}PROJECT SELECTION:${RESET}
   ${GREEN}--core${RESET}               Deploy only the 6 core TuBot services ${DIM}(default)${RESET}
-                         ${DIM}(gateway, brain, sf-system, sf-proxy, panel, sf-package)${RESET}
-  ${GREEN}--all${RESET}                Deploy all 11 projects across the workspace ${DIM}(core + satellite)${RESET}
+                         ${DIM}(sf-proxy, new-panel, sf-auth, sf-app, sf-data360, n-cel)${RESET}
+  ${GREEN}--all${RESET}                Deploy all 15 projects across the workspace ${DIM}(core + satellite)${RESET}
+                         ${DIM}(legacy panel excluded — deploy it explicitly via --only panel)${RESET}
   ${GREEN}--changed${RESET}            Detect git changes and deploy ONLY modified projects in parallel
                          ${DIM}(per-project repos; no parent git needed — cwds without a repo are skipped loudly)${RESET}
-  ${GREEN}--only <projects>${RESET}    Comma-separated list of projects to deploy ${DIM}(e.g. --only brain,gateway)${RESET}
+  ${GREEN}--only <projects>${RESET}    Comma-separated list of projects to deploy ${DIM}(e.g. --only sf-proxy,new-panel)${RESET}
   ${GREEN}--skip <projects>${RESET}    Comma-separated list of projects to skip ${DIM}(e.g. --skip sf-package)${RESET}
   ${GREEN}--list${RESET}               List all recognized projects and exit
 
@@ -374,7 +317,10 @@ ${BOLD}EXAMPLES:${RESET}
   bun scripts/deploy-all.ts --changed
 
   ${DIM}# Deploy only specific workers in parallel:${RESET}
-  bun scripts/deploy-all.ts --only brain,gateway,panel
+  bun scripts/deploy-all.ts --only sf-proxy,new-panel
+
+  ${DIM}# Deploy the retired panel explicitly (excluded from --core/--all):${RESET}
+  bun scripts/deploy-all.ts --only panel
 `);
 }
 
@@ -1030,7 +976,7 @@ async function main() {
     for (const p of PROJECTS) {
       console.log(
         `  ${p.color}${p.id.padEnd(16)}${RESET} ${DIM}[${p.category.toUpperCase()}]${RESET} ` +
-          `${p.name} (${p.cwd})`
+          `${p.name} (${p.cwd})${p.legacyOptIn ? ` ${DIM}[LEGACY: --only ${p.id} opt-in]${RESET}` : ""}`
       );
     }
     console.log("");
@@ -1045,10 +991,10 @@ async function main() {
       options.only.some((target) => p.id === target || p.aliases.includes(target))
     );
   } else if (options.mode === "all") {
-    targetProjects = [...PROJECTS];
+    targetProjects = PROJECTS.filter((p) => !p.legacyOptIn);
   } else if (options.mode === "changed") {
     console.log(`${CYAN}Checking git status across project repositories...${RESET}`);
-    const checkPromises = PROJECTS.map(async (p) => ({
+    const checkPromises = PROJECTS.filter((p) => !p.legacyOptIn).map(async (p) => ({
       project: p,
       changed: await hasGitChanges(p),
     }));
@@ -1062,8 +1008,8 @@ async function main() {
       process.exit(0);
     }
   } else {
-    // Default: core projects
-    targetProjects = PROJECTS.filter((p) => p.category === "core");
+    // Default: core projects (legacy opt-in entries excluded)
+    targetProjects = PROJECTS.filter((p) => p.category === "core" && !p.legacyOptIn);
   }
 
   // Apply --skip filter if specified
