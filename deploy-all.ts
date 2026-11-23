@@ -79,11 +79,15 @@ export interface ProjectConfig {
   aliases: string[];
   color: string;
   gitStatusExclude?: string[];
+  wranglerEnv?: string;
   getDeployCmd: (options: { sfOrg: string }) => string;
   getDryRunCmd: (options: { sfOrg: string }) => string;
 }
 
 const ROOT_DIR = resolve(import.meta.dir, "..");
+// The panel deploy script targets a named environment. Bare Wrangler deploys
+// in the other entries use the top-level configuration.
+const PANEL_DEPLOY_ENV = "production";
 
 export const PROJECTS: ProjectConfig[] = [
   // --- Core Services (AGENTS.md / GEMINI.md) ---
@@ -107,8 +111,9 @@ export const PROJECTS: ProjectConfig[] = [
     cwd: "tubot-new-panel",
     aliases: ["tubot-new-panel", "new-panel"],
     color: BRIGHT_YELLOW,
-    getDeployCmd: () => "bun install && bun run deploy",
-    getDryRunCmd: () => "bun install && bun run build:prod",
+    wranglerEnv: PANEL_DEPLOY_ENV,
+    getDeployCmd: () => `bun install && bun run deploy --env ${PANEL_DEPLOY_ENV}`,
+    getDryRunCmd: () => `bun install && bun run deploy --env ${PANEL_DEPLOY_ENV} --dry-run`,
   },
   {
     id: "sf-auth",
@@ -248,7 +253,7 @@ interface CliOptions {
   skip: string[];
   dryRun: boolean;
   sfOrg: string;
-  d1Env: string; // wrangler env for the R1 D1 migration gate
+  d1Env?: string; // Optional assertion about the selected deployment environments.
   concurrency: number; // 0 means unconstrained parallel
   help: boolean;
   list: boolean;
@@ -278,8 +283,8 @@ ${BOLD}EXECUTION MODES:${RESET}
   ${YELLOW}--dry-run${RESET}            Validate/build in parallel without deploying live changes
   ${YELLOW}--concurrency <N>${RESET}    Limit maximum concurrent deployments ${DIM}(default: unlimited / all in parallel)${RESET}
   ${YELLOW}--sf-org <alias>${RESET}     Target Salesforce org alias ${DIM}(default: test1empty)${RESET}
-  ${YELLOW}--d1-env <name>${RESET}      Wrangler env for the D1 migration gate ${DIM}(default: staging;${RESET}
-                         ${DIM}workers without that env block gate their top-level DB instead)${RESET}
+  ${YELLOW}--d1-env <name>${RESET}      Require the selected workers to deploy to this environment
+                         ${DIM}(use top-level for bare Wrangler deployments)${RESET}
 
 ${BOLD}EXAMPLES:${RESET}
   ${DIM}# Deploy all core projects in parallel:${RESET}
@@ -304,7 +309,6 @@ function parseArgs(args: string[]): CliOptions {
     skip: [],
     dryRun: false,
     sfOrg: "test1empty",
-    d1Env: "staging",
     concurrency: 0,
     help: false,
     list: false,
@@ -434,7 +438,6 @@ export async function hasGitChanges(project: ProjectConfig): Promise<boolean> {
 // migration fails the gate. Pure helpers are exported for unit tests
 // (tubot-sf-app/e2e/tests/deploy-gate.test.ts).
 
-export const DEFAULT_D1_ENV = "staging";
 // Wrangler's DEFAULT_MIGRATION_TABLE (verified in wrangler-dist/cli.js).
 export const DEFAULT_MIGRATIONS_TABLE = "d1_migrations";
 
@@ -511,8 +514,7 @@ export function parseWranglerD1(relFile: string, src: string): WranglerD1Layout 
   const rawEnvs = cfg?.env;
   if (rawEnvs && typeof rawEnvs === "object") {
     for (const [name, block] of Object.entries<any>(rawEnvs)) {
-      const b = d1BindingsOf(block);
-      if (b.length) envs[name] = b;
+      envs[name] = d1BindingsOf(block);
     }
   }
   return { file: relFile, top: d1BindingsOf(cfg), envs };
@@ -648,7 +650,6 @@ async function runGateSpawn(
 
 async function runD1Gate(
   project: ProjectConfig,
-  d1Env: string,
   dryRun: boolean,
 ): Promise<void> {
   const tag = `${project.color}[${project.id}:d1]${RESET}`;
@@ -659,7 +660,12 @@ async function runD1Gate(
   }
   const layout = discoverWranglerD1(cwd);
   if (!layout) return; // no wrangler config: nothing to gate
-  const { bindings, envArgs } = resolveGateBindings(layout, d1Env);
+  if (project.wranglerEnv && !Object.hasOwn(layout.envs, project.wranglerEnv)) {
+    throw Error(`D1 gate: Wrangler environment ${project.wranglerEnv} is missing from ${layout.file}`);
+  }
+  const { bindings, envArgs } = project.wranglerEnv
+    ? { bindings: layout.envs[project.wranglerEnv], envArgs: ["--env", project.wranglerEnv] }
+    : { bindings: layout.top, envArgs: [] };
   if (!bindings.length) {
     console.log(`${tag} ${DIM}no D1 migrations configured; skipping${RESET}`);
     return;
@@ -778,7 +784,7 @@ async function runProjectDeployment(
   // R1 D1 migration gate (live: apply + journal check; dry-run: journal
   // check only). A drift failure fails the project BEFORE any deploy.
   try {
-    await runD1Gate(project, options.d1Env, options.dryRun);
+    await runD1Gate(project, options.dryRun);
   } catch (err: any) {
     const durationSeconds = Number(((performance.now() - startTime) / 1000).toFixed(2));
     console.log(
@@ -998,6 +1004,17 @@ async function main() {
     process.exit(1);
   }
 
+  if (options.d1Env !== undefined) {
+    const mismatches = targetProjects
+      .filter((project) => project.id !== "sf-app")
+      .filter((project) => (project.wranglerEnv ?? "top-level") !== options.d1Env);
+    if (mismatches.length) {
+      const found = mismatches.map((project) => `${project.id}=${project.wranglerEnv ?? "top-level"}`).join(", ");
+      console.error(`${RED}Error: --d1-env ${options.d1Env} does not match deployment targets: ${found}.${RESET}`);
+      process.exit(1);
+    }
+  }
+
   // Observability billing preflight (Oct 2026: ~5M events/mo overage):
   // refuse to deploy any target whose wrangler config would re-enable
   // automatic invocation logs or traces.
@@ -1024,7 +1041,7 @@ async function main() {
   console.log(`${BOLD}Mode:${RESET}          ${options.dryRun ? `${YELLOW}DRY RUN (Validation only)${RESET}` : `${GREEN}LIVE PRODUCTION DEPLOY${RESET}`}`);
   console.log(`${BOLD}Concurrency:${RESET}   ${options.concurrency === 0 ? "Unlimited (All in parallel)" : `${options.concurrency} concurrent workers`}`);
   console.log(`${BOLD}Target Org:${RESET}    ${options.sfOrg}`);
-  console.log(`${BOLD}D1 Env:${RESET}       ${options.d1Env} ${DIM}(migration gate; workers without this env block gate top-level)${RESET}`);
+  console.log(`${BOLD}D1 gate:${RESET}      ${DIM}Uses each worker's deployment environment${RESET}`);
   console.log(`${BOLD}Projects (${targetProjects.length}):${RESET} ${targetProjects.map((p) => `${p.color}${p.id}${RESET}`).join(", ")}`);
   console.log("=".repeat(78) + "\n");
 
