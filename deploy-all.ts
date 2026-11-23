@@ -79,9 +79,6 @@ export interface ProjectConfig {
   aliases: string[];
   color: string;
   gitStatusExclude?: string[];
-  // Legacy projects are excluded from --core/--all/--changed and deploy only
-  // via explicit --only <id>. Used for the retired panel/ checkout.
-  legacyOptIn?: boolean;
   getDeployCmd: (options: { sfOrg: string }) => string;
   getDryRunCmd: (options: { sfOrg: string }) => string;
 }
@@ -102,17 +99,6 @@ export const PROJECTS: ProjectConfig[] = [
     color: GREEN,
     getDeployCmd: () => "bun install && bunx wrangler deploy",
     getDryRunCmd: () => "bun install && bunx wrangler deploy --dry-run",
-  },
-  {
-    id: "panel",
-    name: "Panel Application (legacy)",
-    category: "core",
-    cwd: "panel",
-    aliases: ["panel", "dashboard"],
-    color: YELLOW,
-    legacyOptIn: true,
-    getDeployCmd: () => "bun install && bun run deploy",
-    getDryRunCmd: () => "bun install && bun run build:prod",
   },
   {
     id: "new-panel",
@@ -222,16 +208,6 @@ export const PROJECTS: ProjectConfig[] = [
   // in its package.json, so the sibling-worker commands below apply as-is.
   // Satellite category is deliberate: the default --core set stays 6.
   {
-    id: "payments",
-    name: "Payments Worker",
-    category: "satellite",
-    cwd: "payments",
-    aliases: ["payments", "billing"],
-    color: GREEN,
-    getDeployCmd: () => "bun install && bunx wrangler deploy",
-    getDryRunCmd: () => "bun install && bunx wrangler deploy --dry-run",
-  },
-  {
     id: "action-searcher",
     name: "1Action Searcher Worker",
     category: "satellite",
@@ -291,8 +267,7 @@ ${BOLD}USAGE:${RESET}
 ${BOLD}PROJECT SELECTION:${RESET}
   ${GREEN}--core${RESET}               Deploy only the 6 core TuBot services ${DIM}(default)${RESET}
                          ${DIM}(sf-proxy, new-panel, sf-auth, sf-app, sf-data360, n-cel)${RESET}
-  ${GREEN}--all${RESET}                Deploy all 15 projects across the workspace ${DIM}(core + satellite)${RESET}
-                         ${DIM}(legacy panel excluded — deploy it explicitly via --only panel)${RESET}
+  ${GREEN}--all${RESET}                Deploy all workspace projects ${DIM}(core + satellite)${RESET}
   ${GREEN}--changed${RESET}            Detect git changes and deploy ONLY modified projects in parallel
                          ${DIM}(per-project repos; no parent git needed — cwds without a repo are skipped loudly)${RESET}
   ${GREEN}--only <projects>${RESET}    Comma-separated list of projects to deploy ${DIM}(e.g. --only sf-proxy,new-panel)${RESET}
@@ -319,8 +294,6 @@ ${BOLD}EXAMPLES:${RESET}
   ${DIM}# Deploy only specific workers in parallel:${RESET}
   bun scripts/deploy-all.ts --only sf-proxy,new-panel
 
-  ${DIM}# Deploy the retired panel explicitly (excluded from --core/--all):${RESET}
-  bun scripts/deploy-all.ts --only panel
 `);
 }
 
@@ -976,7 +949,7 @@ async function main() {
     for (const p of PROJECTS) {
       console.log(
         `  ${p.color}${p.id.padEnd(16)}${RESET} ${DIM}[${p.category.toUpperCase()}]${RESET} ` +
-          `${p.name} (${p.cwd})${p.legacyOptIn ? ` ${DIM}[LEGACY: --only ${p.id} opt-in]${RESET}` : ""}`
+          `${p.name} (${p.cwd})`
       );
     }
     console.log("");
@@ -991,10 +964,10 @@ async function main() {
       options.only.some((target) => p.id === target || p.aliases.includes(target))
     );
   } else if (options.mode === "all") {
-    targetProjects = PROJECTS.filter((p) => !p.legacyOptIn);
+    targetProjects = PROJECTS;
   } else if (options.mode === "changed") {
     console.log(`${CYAN}Checking git status across project repositories...${RESET}`);
-    const checkPromises = PROJECTS.filter((p) => !p.legacyOptIn).map(async (p) => ({
+    const checkPromises = PROJECTS.map(async (p) => ({
       project: p,
       changed: await hasGitChanges(p),
     }));
@@ -1008,8 +981,7 @@ async function main() {
       process.exit(0);
     }
   } else {
-    // Default: core projects (legacy opt-in entries excluded)
-    targetProjects = PROJECTS.filter((p) => p.category === "core" && !p.legacyOptIn);
+    targetProjects = PROJECTS.filter((p) => p.category === "core");
   }
 
   // Apply --skip filter if specified
