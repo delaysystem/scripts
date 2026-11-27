@@ -41,6 +41,12 @@ interface TestResult {
 }
 
 // 1. Resolve Dynamic Org Credentials via Salesforce CLI (Zero Hardcoding)
+// The target org comes from --org (or the saved default). A baked-in alias
+// pins the suite to one environment and makes it unrunnable elsewhere.
+const argvOrgs = process.argv.slice(2).filter((a) => a.startsWith("--org="));
+const targetOrg = argvOrgs.length
+  ? argvOrgs[argvOrgs.length - 1].slice("--org=".length).trim()
+  : "";
 console.log("==============================================================================");
 console.log("  ⚡ RESOLVING DYNAMIC SALESFORCE CREDENTIALS VIA CLI ⚡");
 console.log("==============================================================================");
@@ -51,7 +57,8 @@ let instanceUrl = "";
 
 try {
   const sfOutput = execSync(
-    "SF_USE_GENERIC_UNIX_KEYCHAIN=true SF_TEMP_SHOW_SECRETS=true sf org display --target-org test1empty --json",
+    "SF_TEMP_SHOW_SECRETS=true sf org display" +
+      (targetOrg ? ` --target-org ${JSON.stringify(targetOrg)}` : "") + " --json",
     { encoding: "utf-8" }
   );
   const parsedSf = JSON.parse(sfOutput);
