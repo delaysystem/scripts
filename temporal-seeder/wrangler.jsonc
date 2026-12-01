@@ -4,5 +4,10 @@
   "main": "worker.ts",
   "compatibility_date": "2026-10-06",
   "workers_dev": true,
-  "services": [{"binding": "SF_PROXY", "service": "tubot-sf-proxy-staging", "entrypoint": "ProxyAdmin"}]
+  "services": [{"binding": "SF_PROXY", "service": "tubot-sf-proxy-staging", "entrypoint": "ProxyAdmin"}],
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 0.1 },
+    "traces": { "enabled": false }
+  }
 }
