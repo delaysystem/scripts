@@ -109,6 +109,9 @@ def clean_name(name):
         n = n.split(sep)[0]
     n = n.strip()
     words = n.split()
+    # Drop a leading article so the 4-word cap keeps the real name, not "The ... San".
+    while words and words[0].lower() in ("the", "el", "la", "los", "las"):
+        words = words[1:]
     if len(words) > 4:
         words = words[:4]
     while words and words[-1].lower() in ("de", "la", "el", "en", "y", "a", "del", "los", "las"):
@@ -124,7 +127,18 @@ def build(c):
     obj_en = "the " + noun_en
     gap_key = pick_gap(c)
     site = c.get("site", {}) or {}
-    english = (site.get("english_ratio") or 0) >= 0.5
+    # Language: use the site's English ratio when the site was read. When the
+    # site could not be read (no website, fetch failed, no measurable text),
+    # fall back to the lead's country: US/CA leads get English, MX leads get
+    # Spanish. A US business must never get a Spanish draft just because its
+    # site was unreadable (San Diego, Dec 2, 2026: 104 of 200 drafts were
+    # wrongly Spanish for this reason before this fix).
+    er = site.get("english_ratio")
+    if er is not None:
+        english = er >= 0.5
+    else:
+        country = ((c.get("address", {}) or {}).get("country", "") or "").upper()
+        english = country in ("US", "USA", "CA", "CANADA", "GB", "UK", "AU", "IE", "NZ")
     name = clean_name(c.get("name", "").strip())
     def render(nm):
         if english:

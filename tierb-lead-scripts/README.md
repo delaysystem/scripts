@@ -62,6 +62,10 @@ natural language, sends reminders, books). 200 leads per city, 100 cities,
   not think the agent is only for reservations or bookings: it is general.
   Restaurants get hours, menu, location, directions; every other vertical gets
   hours, location, services, prices.
+- Draft language: the site's English ratio decides when the site was read.
+  When it could not be read, the lead's country decides (US/CA/GB/AU/IE/NZ get
+  English, MX gets Spanish). Never default a US lead to Spanish because its
+  site was unreadable.
 - Tier B is a scripted check only, never presented as verified, never sent
   without a live browser check first. Tier A is the live-browser verification.
 - Promotion order is Low first, then Medium, then High. Only the Tier A live

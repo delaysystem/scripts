@@ -34,8 +34,8 @@ INDUSTRY = {
     "clinic": "Medical Clinic", "home": "Home Services", "legal": "Legal Services",
     "fitness": "Fitness / Gym",
 }
-PLATFORM = "Border Clinic WhatsApp (Google Maps Ultra-Marathon)"
-AD = "ultra-marathon v1 - tier B pilot (2026-12-02)"
+PLATFORM = "San Diego WhatsApp (Google Maps Ultra-Marathon)"
+AD = "ultra-marathon v1 - tier B San Diego (2026-12-02)"
 DISC = "2026-12-02"
 FU = "2026-12-05"
 
@@ -45,7 +45,7 @@ AE_FORMULA = ('=MIN(9,5; IFS(REGEXMATCH(D{ROW}&" "&F{ROW}; "(?i)Vibe-Coded"); 8,
     'REGEXMATCH(D{ROW}&" "&F{ROW}; "(?i)Bounty|make.fun"); '
     'AND(REGEXMATCH(D{ROW}&" "&F{ROW}; "(?i)Webflow|Framer"); '
     'NOT(REGEXMATCH(D{ROW}&" "&F{ROW}; "(?i)Creative Full-Time")))); 7,5; '
-    'OR(REGEXMATCH(F{ROW}&""; "(?i)Border Clinic|Reddit"); '
+    'OR(REGEXMATCH(F{ROW}&""; "(?i)Border Clinic|San Diego|Reddit"); '
     'REGEXMATCH(D{ROW}&" "&F{ROW}; "(?i)Creative Full-Time")); 7; '
     'OR(REGEXMATCH(F{ROW}&""; "(?i)Q4 Funded|HN|Hacker News"); '
     'REGEXMATCH(D{ROW}&" "&F{ROW}; "(?i)Shopify|Awwwards|WebGL|3D|Motion")); 6,5; '
@@ -85,8 +85,8 @@ def build_row(r, sheet_row):
     rating_txt = f"{rating}* / {reviews} reviews" if rating and reviews else "rating not listed"
     fetch = site.get("fetch", "none")
     need_map = {
-        "ai_agent_gap": "No AI agent; nobody answers questions, cancels in natural language, or sends reminders",
-        "no_website": "No website; no AI agent, clients write by phone/WhatsApp and nobody answers",
+        "ai_agent_gap": "No AI agent; the business has no AI assistant answering questions, cancelling in natural language, or sending reminders",
+        "no_website": "No website and no AI agent; clients write by phone/WhatsApp and the business has no AI assistant",
         "broken_site": "Website broken or placeholder; no AI agent",
         "thin_site": "Website thin/outdated; no AI agent",
         "no_english_us": "Site Spanish-only; no AI agent answering in English for US clients",
@@ -114,7 +114,7 @@ def build_row(r, sheet_row):
                                      f"Email {emails[0]}" if emails else "",
                                      f"Social: {social}" if social else ""] if x)
     return [str(sheet_row + 10), r.get("name_clean") or r.get("name", ""), website, INDUSTRY.get(vertical, vertical),
-            "Tijuana, B.C., Mexico", PLATFORM, "", "", emails[0] if emails else "", "",
+            "San Diego, CA, USA", PLATFORM, "", "", emails[0] if emails else "", "",
             need, evidence,
             "24/7 AI agent on WhatsApp (answers questions, cancels, reminds, books)",
             "$2,000", str(score), priority, r.get("draft", ""),
