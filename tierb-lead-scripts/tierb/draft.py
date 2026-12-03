@@ -366,6 +366,7 @@ def main():
     rows = []
     bad = 0
     skipped_chatbot = 0
+    skipped_long = 0
     for i, c in enumerate(data["top"]):
         # A/B variant: alternate A/B by index so each batch is split evenly and
         # replies can be compared by variant. Recorded as draft_variant.
@@ -388,6 +389,15 @@ def main():
             rows.append(c)
             continue
         problems = check(draft)
+        # Hard rule: a draft at 65+ words must NEVER reach the CRM. build()
+        # trims the name, but a long business name or a long offer can still
+        # leave it over the limit. The old code flagged it and wrote it anyway
+        # (7 rows reached the CRM in the Dec 2 Mexico run). Skip the row and
+        # log it so it can be hand-drafted, never appended. Fixed Dec 3, 2026.
+        if any(p.startswith("too long") for p in problems):
+            skipped_long += 1
+            print(f"  SKIP {c['name']}: draft still {len(draft.split())} words after trimming; not written")
+            continue
         if problems:
             bad += 1
             print(f"  PROBLEM {c['name']}: {problems}")
@@ -408,7 +418,7 @@ def main():
         rows.append(c)
     json.dump({"city": data.get("city"), "count": len(rows), "rows": rows},
               open(args.out, "w"), ensure_ascii=False, indent=1)
-    print(f"drafted {len(rows)} ({bad} with problems, {skipped_chatbot} skipped: already has an AI chatbot) -> {args.out}")
+    print(f"drafted {len(rows)} ({bad} with problems, {skipped_chatbot} skipped: already has an AI chatbot, {skipped_long} skipped: still 65+ words) -> {args.out}")
     import collections
     print("langs:", collections.Counter(r["draft_lang"] for r in rows))
     print("channels:", collections.Counter(r["draft_channel"] for r in rows))

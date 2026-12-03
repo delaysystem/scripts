@@ -158,21 +158,39 @@ def extract_dm_name(text, name="", description=""):
                   "get", "book", "call", "visit", "see", "learn", "find",
                   "home", "about", "services", "contact", "team", "today",
                   "now", "online", "free", "new"}
+    # Site-chrome words the extractor picked up as names during the Dec 2 Mexico
+    # run ("Select", "English", "Language", "Info", "Welcome", "Studio",
+    # "Financing", "Form", "Schedule", "Promotions", "Dr. Advisor", "Dr. Lead",
+    # "Dr. There", "Dr. Hola", "Envato", "Map", "Yoga", "Prices", "Funnel",
+    # "Facials", "Office", "Exceptional", "Dr. Iv", "Dr. Ju"). A match whose
+    # name word is one of these is rejected. Added Dec 3, 2026.
+    CHROME_WORDS = {"select", "english", "language", "info", "welcome", "studio",
+                    "financing", "form", "schedule", "promotions", "advisor",
+                    "lead", "there", "hola", "envato", "map", "yoga", "prices",
+                    "funnel", "facials", "office", "exceptional", "iv", "ju",
+                    "menu", "search", "login", "signin", "signup", "email",
+                    "address", "hours", "open", "closed", "reviews", "photos",
+                    "videos", "gallery", "blog", "news", "faqs", "faq"}
     def clean_parts(parts):
         # Drop trailing business-type words; drop the match if nothing is left.
         while parts and parts[-1].lower() in BUSINESS_WORDS:
             parts = parts[:-1]
         return parts
     hay = f"{text} {name} {description}"
-    m = re.search(r"Dr\.?\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})", hay)
+    # Unicode-aware name pattern: [A-Z][a-z]+ truncates accented names
+    # ("Martínez" -> "Dr. Mart", "José" -> "Dr. Jos", "Bernés" -> "Dr. Bern").
+    # The ranges below cover accented Latin capitals and lowercase. Fixed Dec 3, 2026.
+    UP = "A-ZÀ-ÖØ-Þ"
+    LO = "a-zà-öø-ÿ"
+    m = re.search(r"Dr\.?\s+([" + UP + r"][" + LO + r"]+(?:\s+[" + UP + r"][" + LO + r"]+){0,2})", hay)
     if m:
         parts = clean_parts(m.group(1).split())
-        if parts and parts[0].lower() not in NOT_A_NAME:
+        if parts and parts[0].lower() not in NOT_A_NAME and parts[-1].lower() not in CHROME_WORDS:
             return f"Dr. {parts[-1]}"
-    m = re.search(r"(?i:owner|founder|manager|director|contact|meet)\s*:?\s*(?:is\s+)?([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})", hay)
+    m = re.search(r"(?i:owner|founder|manager|director|contact|meet)\s*:?\s*(?:is\s+)?([" + UP + r"][" + LO + r"]+(?:\s+[" + UP + r"][" + LO + r"]+){0,2})", hay)
     if m:
         parts = clean_parts(m.group(1).split())
-        if parts and parts[0].lower() not in NOT_A_NAME:
+        if parts and parts[0].lower() not in NOT_A_NAME and parts[0].lower() not in CHROME_WORDS:
             return parts[0]
     return None
 
@@ -206,6 +224,19 @@ def visible_text(html):
     html = re.sub(r"<[^>]+>", " ", html)
     return re.sub(r"\s+", " ", html).strip()
 
+# Domains that are NOT the business's own website: a link page, a directory
+# listing, or a social profile. Fetching one gives text that is not the
+# business's own site text, so the English/Spanish ratio measured from it is
+# meaningless and must not decide the draft language. Added Dec 3, 2026: the
+# Mexico run measured english_ratio from wa.link, Google Business, directory,
+# and Twitter URLs. A lead whose website is one of these gets english_ratio
+# None, so draft.py falls back to the country rule (Mexico -> Spanish).
+NON_SITE_DOMAINS = ("wa.link", "linktr.ee", "linkin.bio", "google.com/maps",
+                    "maps.google.", "business.google.com", "facebook.com",
+                    "instagram.com", "twitter.com", "x.com", "yelp.com",
+                    "tripadvisor", "foursquare.com", "yellowpages", "bbb.org",
+                    "m.me", "api.whatsapp.com")
+
 def check_site(url, vertical="", name="", description=""):
     out = {"fetch": "none", "status": None, "strong_booking": False, "weak_booking": False,
            "has_chat": False, "has_ai_chatbot": False, "has_whatsapp": False, "emails": [], "social": [],
@@ -213,6 +244,15 @@ def check_site(url, vertical="", name="", description=""):
            "stale_year": None, "text_len": 0, "error": "", "services": [], "dm_name": None}
     if not url:
         out["fetch"] = "no_url"
+        out["dm_name"] = extract_dm_name("", name, description)
+        return out
+    low_url = (url or "").lower()
+    if any(d in low_url for d in NON_SITE_DOMAINS):
+        # Not the business's own site: do not measure language or services from
+        # it. A wa.link still proves WhatsApp. The DM name comes from the
+        # listing name/description only.
+        out["fetch"] = "link_page"
+        out["has_whatsapp"] = ("wa.me" in low_url) or ("api.whatsapp.com" in low_url) or ("wa.link" in low_url)
         out["dm_name"] = extract_dm_name("", name, description)
         return out
     if requests is None:

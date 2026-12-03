@@ -15,7 +15,7 @@ One local-search call per vertical (up to 6 query variants each). Dedupes by
 place_id, keeps only results in the target city/country, and saves raw candidates.
 Reusable for any city: pass --city/--location and edit VERTICALS if needed.
 """
-import argparse, json, subprocess, sys
+import argparse, json, re, subprocess, sys, unicodedata
 
 VERTICALS = {
     "dental": ["dentists in {city}", "dentistas en {city}", "dental clinic {city}", "orthodontist {city}"],
@@ -45,15 +45,23 @@ CITY_ALIASES = {
     "abu dhabi": ["أبوظبي", "ابوظبي"],
 }
 
+def _fold(s):
+    """Strip accents and lowercase: 'Juárez' -> 'juarez', 'Cancún' -> 'cancun'.
+    Added Dec 3, 2026: an unaccented --city (Juarez, Leon, Queretaro, Merida,
+    Cancun) returned 0 matches because the Maps locality carries the accent.
+    Both sides are folded so either spelling matches."""
+    nfkd = unicodedata.normalize("NFKD", s or "")
+    return "".join(c for c in nfkd if not unicodedata.combining(c)).lower()
+
 def city_matches(city, locality, region):
     """True when the result is in the target city. Accepts an empty locality,
     or the city name (Latin or local-script alias) in locality/region. A
     non-Latin locality that is not the target city's alias is a different
     city and is rejected."""
-    hay = f"{locality} {region}".lower()
+    hay = _fold(f"{locality} {region}")
     if not hay.strip():
         return True
-    if city.lower() in hay:
+    if _fold(city) in hay:
         return True
     for alias in CITY_ALIASES.get(city.lower(), []):
         if alias in hay:
@@ -62,7 +70,10 @@ def city_matches(city, locality, region):
 
 # Non-SMBs that slip in from broad place queries and must be dropped before the
 # gap check. Added Dec 2, 2026 after Holiday Inn, Ibis, Cinepolis, a monument,
-# and a customs office reached the Tijuana pilot. Matches name or description.
+# and a customs office reached the Tijuana pilot. Expanded Dec 2, 2026 after the
+# Sharjah audit found a Pullman hotel, a mall, a souq, a Sharia court, an
+# architecture triennial, an immigration fingerprint centre, and a WWICS branch
+# in the appended rows. Matches name or description.
 BLOCKLIST = [
     "holiday inn", "ibis", "marriott", "hilton", "hyatt", "best western",
     "hampton", "motel 6", "super 8", "days inn", "ramada", "comfort inn",
@@ -71,16 +82,49 @@ BLOCKLIST = [
     "red roof", "travelodge", "econo lodge", "howard johnson", "clarion",
     "sleep inn", "candlewood", "staybridge", "crowne plaza",
     "intercontinental", "kimpton", "indigo",
+    "pullman", "accor", "sofitel", "novotel", "mercure", "swissotel",
+    "movenpick", "rotana", "millennium hotel",
     "cinepolis", "cinemex", "cineplex", "cineworld", "amc theatres",
     "regal cinemas", "cinemark",
     "monument", "monumento", "tourist attraction",
     "customs", "aduana", "garita", "consulate", "consulado", "embassy",
     "embajada", "municipal", "ayuntamiento", "government", "gobierno",
+    "mall", "souq", "souk", "shopping centre", "shopping center",
+    "market", "court", "tribunal", "triennial", "biennale", "expo",
+    "exhibition", "fingerprint", "public health", "ministry",
+    "wwics",
 ]
 
 def is_blocked(name, description):
     hay = f"{name} {description}".lower()
     return any(b in hay for b in BLOCKLIST)
+
+# Names that are not a business at all. A candidate whose name is just the city,
+# ends with a building/street word, or contains an address-fragment phrase is
+# dropped before the gap check. The ending-word check is deliberate: "Sharjah
+# Tower" and "Wadea Bin Amr Street" are places, but "Main Street Cafe" and
+# "Al Majaz Tower Restaurant" are businesses and must not be blocked.
+# Added Dec 2, 2026 after the Sharjah audit found rows named just "Sharjah"
+# and "Al waseem Building Near" in the appended rows.
+JUNK_NAME_ENDINGS = ("building", "tower", "street", "road", "avenue", "floor")
+JUNK_NAME_PHRASES = ("building near", "near ", "opposite ", "next to ", "behind ")
+
+def is_junk_name(name, city):
+    """True when the name is not a business: just the city name, ending with a
+    building/street word, or containing an address-fragment phrase."""
+    n = re.sub(r"[^a-z0-9 ]", " ", (name or "").lower())
+    n = re.sub(r"\s+", " ", n).strip()
+    if not n:
+        return True
+    if _fold(n) == _fold(city):
+        return True
+    words = n.split()
+    if words and words[-1] in JUNK_NAME_ENDINGS:
+        return True
+    for p in JUNK_NAME_PHRASES:
+        if p in n:
+            return True
+    return False
 
 def run_search(queries, location):
     cmd = ["/opt/hatch/bin/local-search", "--location", location, "--search-type", "discovery"]
@@ -124,6 +168,8 @@ def main():
                                 addr.get("region", "") or ""):
                 continue
             if is_blocked(res.get("name", ""), res.get("description", "")):
+                continue
+            if is_junk_name(res.get("name", ""), args.city):
                 continue
             seen[pid] = {
                 "place_id": pid,
