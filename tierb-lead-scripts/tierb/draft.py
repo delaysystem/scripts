@@ -36,7 +36,10 @@ lines, no links, no 'verified', no placeholders, no staff names; clear CTA that
 names what the clip shows; DMs under 65 words; sign-off Maximo.
 
 Gap sentences are vertical-aware (cita / mesa / visita). Language: English when the
-site is mostly English or US-facing, Spanish otherwise (Tijuana default).
+site is mostly English or US-facing, Spanish otherwise (Tijuana default). When the
+site could not be read, the lead's country decides: Spanish-speaking countries get
+Spanish, every other country gets English (so an Arabic site in Sharjah gets
+English, never Spanish).
 
 Usage: python3 draft.py --in scored.json --out drafts.json [--channel whatsapp|sms]
 """
@@ -85,6 +88,18 @@ CHANNEL_EN = {
     "whatsapp": "on your WhatsApp",
     "sms": "answering your texts",
 }
+# Countries whose leads get Spanish drafts when the site could not be read
+# (no website, fetch failed, or too little English/Spanish text to measure).
+# Every other country defaults to English: the draft only supports English and
+# Spanish, and English is the business language everywhere else. In particular
+# a UAE lead (Sharjah) must never get a Spanish draft just because its site is
+# in Arabic and has too few English/Spanish words to measure (Dec 2, 2026).
+SPANISH_COUNTRIES = ("MX", "MEXICO", "ES", "SPAIN", "AR", "ARGENTINA", "CO",
+    "COLOMBIA", "CL", "CHILE", "PE", "PERU", "VE", "VENEZUELA", "EC", "ECUADOR",
+    "BO", "BOLIVIA", "PY", "PARAGUAY", "UY", "URUGUAY", "CU", "CUBA", "DO",
+    "DOMINICAN REPUBLIC", "GT", "GUATEMALA", "HN", "HONDURAS", "SV",
+    "EL SALVADOR", "NI", "NICARAGUA", "CR", "COSTA RICA", "PA", "PANAMA",
+    "PR", "PUERTO RICO")
 # Countries whose leads get SMS drafts (businesses there do not use WhatsApp).
 SMS_COUNTRIES = ("US", "USA", "CA", "CANADA", "GB", "UK", "AU", "IE", "NZ")
 
@@ -167,17 +182,19 @@ def build(c, channel=None):
     gap_key = pick_gap(c)
     site = c.get("site", {}) or {}
     # Language: use the site's English ratio when the site was read. When the
-    # site could not be read (no website, fetch failed, no measurable text),
-    # fall back to the lead's country: US/CA leads get English, MX leads get
-    # Spanish. A US business must never get a Spanish draft just because its
-    # site was unreadable (San Diego, Dec 2, 2026: 104 of 200 drafts were
-    # wrongly Spanish for this reason before this fix).
+    # site could not be read (no website, fetch failed, or too little
+    # English/Spanish text to measure, e.g. an Arabic site), fall back to the
+    # lead's country: Spanish-speaking countries get Spanish, every other
+    # country gets English. A non-Spanish lead must never get a Spanish draft
+    # just because its site was unreadable (San Diego, Dec 2, 2026: 104 of 200
+    # drafts were wrongly Spanish for this reason before the fix; Sharjah
+    # Arabic sites would hit the same bug).
     er = site.get("english_ratio")
     if er is not None:
         english = er >= 0.5
     else:
         country = ((c.get("address", {}) or {}).get("country", "") or "").upper()
-        english = country in ("US", "USA", "CA", "CANADA", "GB", "UK", "AU", "IE", "NZ")
+        english = country not in SPANISH_COUNTRIES
     name = clean_name(c.get("name", "").strip())
     def render(nm):
         if english:

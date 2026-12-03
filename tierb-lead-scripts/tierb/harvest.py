@@ -30,6 +30,36 @@ VERTICALS = {
     "fitness": ["gym {city}", "gimnasio {city}", "yoga studio {city}", "pilates {city}"],
 }
 
+# Non-Latin names for cities whose Maps locality/region come back in the local
+# script (Arabic for the UAE). The city filter accepts the Latin name or the
+# local-script name. A locality/region in a non-Latin script that does NOT match
+# the target city's alias is REJECTED: it is a different city in its own script
+# (Dubai دبي and Ajman عجمان both leaked into the Sharjah harvest when the filter
+# accepted any non-Latin locality). Add an alias here before harvesting a city
+# whose locality comes back non-Latin.
+# Added Dec 2, 2026: Sharjah local-search returns locality "الشارقة", which the
+# old Latin-only filter rejected, so the whole Sharjah harvest came back empty.
+CITY_ALIASES = {
+    "sharjah": ["الشارقة"],
+    "dubai": ["دبي"],
+    "abu dhabi": ["أبوظبي", "ابوظبي"],
+}
+
+def city_matches(city, locality, region):
+    """True when the result is in the target city. Accepts an empty locality,
+    or the city name (Latin or local-script alias) in locality/region. A
+    non-Latin locality that is not the target city's alias is a different
+    city and is rejected."""
+    hay = f"{locality} {region}".lower()
+    if not hay.strip():
+        return True
+    if city.lower() in hay:
+        return True
+    for alias in CITY_ALIASES.get(city.lower(), []):
+        if alias in hay:
+            return True
+    return False
+
 # Non-SMBs that slip in from broad place queries and must be dropped before the
 # gap check. Added Dec 2, 2026 after Holiday Inn, Ibis, Cinepolis, a monument,
 # and a customs office reached the Tijuana pilot. Matches name or description.
@@ -90,8 +120,8 @@ def main():
             addr = res.get("address", {}) or {}
             if (addr.get("country", "") or "").upper() != args.country.upper():
                 continue
-            loc = (addr.get("locality", "") or "")
-            if args.city.lower() not in loc.lower() and loc:
+            if not city_matches(args.city, addr.get("locality", "") or "",
+                                addr.get("region", "") or ""):
                 continue
             if is_blocked(res.get("name", ""), res.get("description", "")):
                 continue
