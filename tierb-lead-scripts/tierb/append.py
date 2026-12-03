@@ -192,6 +192,13 @@ def main():
             skipped.append((r.get("name"), "website already in this batch")); continue
         if not r.get("phone") and not (r.get("site", {}).get("emails")):
             skipped.append((r.get("name"), "no contact path")); continue
+        # A UAE landline is not a WhatsApp number, so a lead whose only phone
+        # is a landline has no WhatsApp contact path. Skip it unless it has an
+        # email (then the email is the contact path). Added Dec 2, 2026
+        # (landline filter; the four Sharjah landline rows were removed the
+        # same day after WhatsApp Web confirmed they are not on WhatsApp).
+        if r.get("whatsapp_status") == "landline" and not (r.get("site", {}).get("emails")):
+            skipped.append((r.get("name"), "landline phone only, no WhatsApp contact path")); continue
         if ph:
             batch_phones.add(ph)
         if host and host not in PLATFORM_HOSTS:

@@ -266,6 +266,25 @@ def check_site(url, vertical="", name="", description=""):
         out["broken"] = True
         return out
 
+# UAE landline filter. A UAE landline number cannot be on WhatsApp, so it is
+# not a WhatsApp candidate. UAE mobile numbers start with 5 after the country
+# code (+971 5x) or with 05 in local form. Landlines use area codes 2 (Abu
+# Dhabi), 3 (Al Ain), 4 (Dubai), 6 (Sharjah/Ajman/UAQ), 7 (RAK), 9 (Fujairah).
+# Verified Dec 2, 2026: four Sharjah +971 6 numbers were checked on WhatsApp
+# Web and none was on WhatsApp; the +971 5 numbers were. The four landline
+# rows (2000, 2001, 2006, 2010) were removed from the CRM the same day.
+# Added Dec 2, 2026 (Joe: "add that quick filter").
+def is_uae_landline(phone):
+    """True if the phone is a UAE landline, which cannot be on WhatsApp."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("971") and len(d) == 11:
+        return d[3] != "5"
+    if d.startswith("0") and len(d) == 9:
+        return d[1] != "5"
+    return False
+
 # Name keywords that reclassify a lead's vertical. The harvest assigns a vertical
 # by discovery query, but a business can match several queries and get the wrong
 # one (a salon found by an auto query, a restaurant found by a dental query).
@@ -345,7 +364,12 @@ def score(c, s):
     if s["has_whatsapp"]:
         pts += 15
     elif c.get("phone"):
-        pts += 5
+        # A UAE landline is not a WhatsApp number, so it scores no phone point:
+        # there is no WhatsApp contact path. Added Dec 2, 2026 (landline filter).
+        if is_uae_landline(c["phone"]):
+            gaps.append("landline_phone")
+        else:
+            pts += 5
     if s["emails"]:
         pts += 5
     # Message volume proxy: a business with many reviews gets many customers,
@@ -414,11 +438,13 @@ def main():
         # WhatsApp status: confirmed means a wa.me link was found on the site;
         # candidate means a phone exists but no wa.me link was found, so whether
         # the number is on WhatsApp is unproven. Tier A must confirm a candidate
-        # number is on WhatsApp before anything is sent to it.
+        # number is on WhatsApp before anything is sent to it. A UAE landline
+        # is "landline", not "candidate": it cannot be on WhatsApp, so there is
+        # no WhatsApp contact path. Added Dec 2, 2026 (landline filter).
         if c["site"].get("has_whatsapp"):
             c["whatsapp_status"] = "confirmed"
         elif c.get("phone"):
-            c["whatsapp_status"] = "candidate"
+            c["whatsapp_status"] = "landline" if is_uae_landline(c["phone"]) else "candidate"
         else:
             c["whatsapp_status"] = "none"
         # The decision-maker name comes from the site (extracted in check_site).

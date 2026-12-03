@@ -31,6 +31,24 @@ except ImportError:
     requests = None
 
 WA_RE = re.compile(r"(?:wa\.me/|api\.whatsapp\.com/send\?phone=|whatsapp\.com/send\?phone=)(\d{7,15})")
+
+# UAE landline filter. A UAE landline number cannot be on WhatsApp, so it is
+# not a WhatsApp candidate. UAE mobile numbers start with 5 after the country
+# code (+971 5x) or with 05 in local form. Landlines use area codes 2 (Abu
+# Dhabi), 3 (Al Ain), 4 (Dubai), 6 (Sharjah/Ajman/UAQ), 7 (RAK), 9 (Fujairah).
+# Verified Dec 2, 2026: four Sharjah +971 6 numbers were checked on WhatsApp
+# Web and none was on WhatsApp; the +971 5 numbers were. Added Dec 2, 2026
+# (Joe: "add that quick filter").
+def is_uae_landline(phone):
+    """True if the phone is a UAE landline, which cannot be on WhatsApp."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("971") and len(d) == 11:
+        return d[3] != "5"
+    if d.startswith("0") and len(d) == 9:
+        return d[1] != "5"
+    return False
 HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
            "Accept": "text/html,application/xhtml+xml"}
 
@@ -91,6 +109,15 @@ def find_for_lead(lead):
                 "source": source, "wa_me_url": f"https://wa.me/{wa_digits}"}
     cand = normalize_phone(phone)
     if cand:
+        # A UAE landline is not a WhatsApp number, so it is not a candidate.
+        # It is recorded as "landline" with no WhatsApp number, so nothing
+        # downstream treats it as a WhatsApp contact path.
+        if is_uae_landline(phone):
+            return {"name": name, "place_id": lead.get("place_id", ""), "phone": phone,
+                    "website": website, "whatsapp_e164": "", "whatsapp_digits": "",
+                    "confidence": "landline",
+                    "source": "UAE landline number, not on WhatsApp",
+                    "wa_me_url": ""}
         return {"name": name, "place_id": lead.get("place_id", ""), "phone": phone,
                 "website": website, "whatsapp_e164": e164(cand),
                 "whatsapp_digits": cand, "confidence": "candidate",
