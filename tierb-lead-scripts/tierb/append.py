@@ -44,6 +44,14 @@ PLATFORM = "Sharjah WhatsApp (Google Maps Ultra-Marathon)"
 AD = "ultra-marathon v1 - tier B Sharjah (2026-12-02)"
 DISC = "2026-12-02"
 FU = "2026-12-05"
+# City/location/channel, set from --city/--location/--channel in main().
+# Before Dec 2, 2026 these were hardcoded to Sharjah and had to be edited by
+# hand before each new city run (a source of errors across a multi-city run).
+# Now the runner passes them on the command line; the defaults keep the
+# Sharjah values so an old invocation without the flags still works.
+CITY = "Sharjah"
+LOCATION = "Sharjah, UAE"
+CHANNEL = "whatsapp"
 
 AE_FORMULA = ('=MIN(9,5; IFS(REGEXMATCH(D{ROW}&" "&F{ROW}; "(?i)Vibe-Coded"); 8,5; '
     'REGEXMATCH(D{ROW}&" "&F{ROW}; "(?i)Urgent Fix|Post-BFCM"); 8; '
@@ -137,9 +145,9 @@ def build_row(r, sheet_row):
     # Column G is the decision-maker name, when the gap check found one on the
     # site or in the listing. Added Dec 2, 2026 (critique fix).
     return [str(sheet_row + 10), r.get("name_clean") or r.get("name", ""), website, INDUSTRY.get(vertical, vertical),
-            "Sharjah, UAE", PLATFORM, r.get("dm_name", "") or "", "", emails[0] if emails else "", "",
+            LOCATION, PLATFORM, r.get("dm_name", "") or "", "", emails[0] if emails else "", "",
             need, evidence,
-            "24/7 AI agent on WhatsApp (answers questions, cancels, reminds, books)",
+            "24/7 AI agent on WhatsApp (answers questions, cancels, reminds, books)" if CHANNEL == "whatsapp" else "24/7 AI agent on SMS (answers questions, cancels, reminds, books)",
             "$2,000", str(score), priority, r.get("draft", ""),
             ", ".join(x for x in [website, r.get("maps_url", "")] if x),
             DISC, "Not Contacted", FU, "Automated check only", "Automated check",
@@ -151,7 +159,24 @@ def main():
     ap.add_argument("--in", dest="inp", required=True)
     ap.add_argument("--crm", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--city", default="Sharjah",
+                    help="city name, e.g. Mexicali (sets PLATFORM, AD, and the AE formula city)")
+    ap.add_argument("--location", default="Sharjah, UAE",
+                    help="location text for column E, e.g. 'Mexicali, Mexico'")
+    ap.add_argument("--channel", choices=["whatsapp", "sms"], default="whatsapp",
+                    help="outreach channel for this city (WhatsApp for MX/UAE, SMS for US)")
     args = ap.parse_args()
+    # Set the city-specific constants from the flags, so a multi-city run does
+    # not need a hand edit of this file per city. Added Dec 2, 2026 for the
+    # 20-city Mexico ultra-marathon.
+    global PLATFORM, AD, CITY, LOCATION, CHANNEL, AE_FORMULA
+    CITY = args.city
+    LOCATION = args.location
+    CHANNEL = args.channel
+    chan_label = "WhatsApp" if CHANNEL == "whatsapp" else "SMS"
+    PLATFORM = f"{CITY} {chan_label} (Google Maps Ultra-Marathon)"
+    AD = f"ultra-marathon v1 - tier B {CITY} (2026-12-02)"
+    AE_FORMULA = AE_FORMULA.replace("Sharjah", CITY)
     data = json.load(open(args.inp))
     crm = json.load(open(args.crm))
     FIRST_ROW = first_free_row()
