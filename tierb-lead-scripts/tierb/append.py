@@ -34,7 +34,7 @@ INDUSTRY = {
     "clinic": "Medical Clinic", "home": "Home Services", "legal": "Legal Services",
     "fitness": "Fitness / Gym",
 }
-PLATFORM = "San Diego WhatsApp (Google Maps Ultra-Marathon)"
+PLATFORM = "San Diego SMS (Google Maps Ultra-Marathon)"
 AD = "ultra-marathon v1 - tier B San Diego (2026-12-02)"
 DISC = "2026-12-02"
 FU = "2026-12-05"
@@ -86,7 +86,7 @@ def build_row(r, sheet_row):
     fetch = site.get("fetch", "none")
     need_map = {
         "ai_agent_gap": "No AI agent; the business has no AI assistant answering questions, cancelling in natural language, or sending reminders",
-        "no_website": "No website and no AI agent; clients write by phone/WhatsApp and the business has no AI assistant",
+        "no_website": "No website and no AI agent; clients text or call the business and the business has no AI assistant",
         "broken_site": "Website broken or placeholder; no AI agent",
         "thin_site": "Website thin/outdated; no AI agent",
         "no_english_us": "Site Spanish-only; no AI agent answering in English for US clients",
@@ -105,18 +105,18 @@ def build_row(r, sheet_row):
     website = r.get("website") or r.get("maps_url") or ""
     score = min(95, int(r.get("score", 0)))
     priority = "High" if score >= 80 else ("Medium" if score >= 65 else "Low")
-    channel = "WhatsApp" if phone else ("Email" if emails else "WhatsApp")
+    channel = "SMS" if phone else ("Email" if emails else "SMS")
     notes = (f"Tier B (ultra-marathon pilot): gap found by scripted website check Dec 2, 2026, "
-             f"not a live browser visit. WhatsApp number unconfirmed; verify live before sending. "
+             f"not a live browser visit. SMS number unconfirmed; verify live before sending. "
              f"Fetch: {fetch}. English ratio: {site.get('english_ratio')}.")
-    alt = f"WhatsApp {phone}" if phone else ""
+    alt = f"SMS {phone}" if phone else ""
     all_alt = "; ".join(x for x in [f"Phone {phone}" if phone else "",
                                      f"Email {emails[0]}" if emails else "",
                                      f"Social: {social}" if social else ""] if x)
     return [str(sheet_row + 10), r.get("name_clean") or r.get("name", ""), website, INDUSTRY.get(vertical, vertical),
             "San Diego, CA, USA", PLATFORM, "", "", emails[0] if emails else "", "",
             need, evidence,
-            "24/7 AI agent on WhatsApp (answers questions, cancels, reminds, books)",
+            "24/7 AI agent on SMS (answers questions, cancels, reminds, books)",
             "$2,000", str(score), priority, r.get("draft", ""),
             ", ".join(x for x in [website, r.get("maps_url", "")] if x),
             DISC, "Not Contacted", FU, "Automated check only", "Automated check",

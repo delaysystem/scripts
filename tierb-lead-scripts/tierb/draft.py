@@ -12,7 +12,7 @@ reservations or bookings: it is general.
   1. Greeting: "Hola equipo de {name}," / "Hi team at {name},"
   2. Problem: the business has no AI assistant.
        has booking: "su sitio agenda {noun}s, pero no tienen asistente de IA."
-       needs agent: "no tienen asistente de IA en su WhatsApp."
+       needs agent: "no tienen asistente de IA {channel}."
        no website: same as needs agent.
   3. Identity + Offer: Maximo builds the agent, and what it does.
        "Soy Maximo, ingeniero en Mexicali. Le construyo un asistente de IA que
@@ -21,6 +21,13 @@ reservations or bookings: it is general.
   4. CTA: "¿Le mando un clip de 45 segundos donde el asistente agenda una
      {noun}?" / "Want me to send a 45-second clip of the assistant booking a {noun}?"
   5. Sign-off: "Maximo"
+
+Channel (Joe, Dec 2, 2026): the channel is the one the business's customers
+actually use. Mexico gets WhatsApp ("on your WhatsApp" / "en su WhatsApp").
+The US and other English-speaking countries get SMS ("answering your texts" /
+"respondiendo sus mensajes de texto"), because US businesses do not use
+WhatsApp. The channel is inferred from the lead's country (US/CA/GB/AU/IE/NZ
+get SMS, MX gets WhatsApp) unless --channel overrides it.
 
 Rules baked in (Doc v6 + Dec 2 additions): pitch the AI agent, never a website fix;
 100% AI agent (Joe, Dec 2): "no booking" is not a gap and never appears in a draft.
@@ -31,7 +38,7 @@ names what the clip shows; DMs under 65 words; sign-off Maximo.
 Gap sentences are vertical-aware (cita / mesa / visita). Language: English when the
 site is mostly English or US-facing, Spanish otherwise (Tijuana default).
 
-Usage: python3 draft.py --in scored.json --out drafts.json
+Usage: python3 draft.py --in scored.json --out drafts.json [--channel whatsapp|sms]
 """
 import argparse, json, re
 
@@ -54,17 +61,41 @@ NOUNS = {
 # is. Two variants, chosen by whether the site already has online booking
 # (has_booking from gapcheck.py):
 #   has booking: name the booking they have, then state they have no AI agent.
-#   needs agent: state they have no AI assistant on WhatsApp.
+#   needs agent: state they have no AI assistant on the channel.
+# The channel is a placeholder: WhatsApp for Mexico, SMS (texts) for the US and
+# other English-speaking countries (Joe, Dec 2, 2026: US businesses do not use
+# WhatsApp, they use SMS). The has_booking variant is channel-neutral.
 PROBLEM_ES = {
     "has_booking": "su sitio agenda {noun}s, pero no tienen asistente de IA.",
-    "needs_agent": "no tienen asistente de IA en su WhatsApp.",
-    "no_website": "no tienen asistente de IA en su WhatsApp.",
+    "needs_agent": "no tienen asistente de IA {channel}.",
+    "no_website": "no tienen asistente de IA {channel}.",
 }
 PROBLEM_EN = {
     "has_booking": "your site books {noun}s, but you don't have an AI assistant.",
-    "needs_agent": "you don't have an AI assistant on your WhatsApp.",
-    "no_website": "you don't have an AI assistant on your WhatsApp.",
+    "needs_agent": "you don't have an AI assistant {channel}.",
+    "no_website": "you don't have an AI assistant {channel}.",
 }
+# Channel phrase per channel. WhatsApp is the default (Mexico). SMS is for the
+# US and other English-speaking countries, where businesses do not use WhatsApp.
+CHANNEL_ES = {
+    "whatsapp": "en su WhatsApp",
+    "sms": "respondiendo sus mensajes de texto",
+}
+CHANNEL_EN = {
+    "whatsapp": "on your WhatsApp",
+    "sms": "answering your texts",
+}
+# Countries whose leads get SMS drafts (businesses there do not use WhatsApp).
+SMS_COUNTRIES = ("US", "USA", "CA", "CANADA", "GB", "UK", "AU", "IE", "NZ")
+
+def pick_channel(c):
+    """Channel for a lead: explicit c['channel'] wins, else inferred from the
+    lead's country (US/CA/GB/AU/IE/NZ get SMS, MX and the rest get WhatsApp)."""
+    ch = (c.get("channel") or "").lower()
+    if ch in ("whatsapp", "sms"):
+        return ch
+    country = ((c.get("address", {}) or {}).get("country", "") or "").upper()
+    return "sms" if country in SMS_COUNTRIES else "whatsapp"
 
 # General questions the agent answers, per vertical. Named in the offer so the
 # reader does not think the agent is only for reservations or bookings: it is
@@ -118,7 +149,7 @@ def clean_name(name):
         words = words[:-1]
     return " ".join(words) or name
 
-def build(c):
+def build(c, channel=None):
     vertical = c.get("vertical", "clinic")
     noun_es, noun_en, result_es, result_en = NOUNS.get(vertical, NOUNS["clinic"])
     questions_es = QUESTIONS_ES.get(vertical, DEFAULT_QUESTIONS_ES)
@@ -127,6 +158,12 @@ def build(c):
     obj_en = "the " + noun_en
     # English article for the CTA noun: "an appointment" (vowel), "a table" (consonant).
     art_en = "an" if noun_en[:1].lower() in "aeiou" else "a"
+    # Channel: explicit argument wins, else pick_channel() infers it from the
+    # lead (explicit c['channel'] field, else the country). WhatsApp for Mexico,
+    # SMS for the US and other English-speaking countries.
+    ch = channel or pick_channel(c)
+    channel_es = CHANNEL_ES.get(ch, CHANNEL_ES["whatsapp"])
+    channel_en = CHANNEL_EN.get(ch, CHANNEL_EN["whatsapp"])
     gap_key = pick_gap(c)
     site = c.get("site", {}) or {}
     # Language: use the site's English ratio when the site was read. When the
@@ -144,10 +181,10 @@ def build(c):
     name = clean_name(c.get("name", "").strip())
     def render(nm):
         if english:
-            return (f"Hi team at {nm}, {PROBLEM_EN[gap_key].format(noun=noun_en)} "
+            return (f"Hi team at {nm}, {PROBLEM_EN[gap_key].format(noun=noun_en, channel=channel_en)} "
                     f"{OFFER_EN.format(questions=questions_en, object=obj_en)} "
                     f"Want me to send a 45-second clip of the assistant booking {art_en} {noun_en}? Maximo")
-        return (f"Hola equipo de {nm}, {PROBLEM_ES[gap_key].format(noun=noun_es)} "
+        return (f"Hola equipo de {nm}, {PROBLEM_ES[gap_key].format(noun=noun_es, channel=channel_es)} "
                 f"{OFFER_ES.format(questions=questions_es, object=obj_es)} "
                 f"¿Le mando un clip de 45 segundos donde el asistente agenda una {noun_es}? Maximo")
     draft = render(name)
@@ -187,12 +224,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--in", dest="inp", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--channel", choices=["whatsapp", "sms"], default=None,
+                    help="force the channel for all leads; default infers it per lead (country)")
     args = ap.parse_args()
     data = json.load(open(args.inp))
     rows = []
     bad = 0
     for c in data["top"]:
-        draft, lang, gap_key = build(c)
+        draft, lang, gap_key = build(c, channel=args.channel)
         problems = check(draft)
         if problems:
             bad += 1
@@ -201,12 +240,14 @@ def main():
         c["draft_lang"] = lang
         c["draft_gap"] = gap_key
         c["draft_words"] = len(draft.split())
+        c["draft_channel"] = args.channel or pick_channel(c)
         rows.append(c)
     json.dump({"city": data.get("city"), "count": len(rows), "rows": rows},
               open(args.out, "w"), ensure_ascii=False, indent=1)
     print(f"drafted {len(rows)} ({bad} with problems) -> {args.out}")
     import collections
     print("langs:", collections.Counter(r["draft_lang"] for r in rows))
+    print("channels:", collections.Counter(r["draft_channel"] for r in rows))
     print("word counts: max", max(r["draft_words"] for r in rows), "min", min(r["draft_words"] for r in rows))
 
 if __name__ == "__main__":
