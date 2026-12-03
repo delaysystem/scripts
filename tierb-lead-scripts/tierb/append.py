@@ -3,8 +3,14 @@
 
 Dedupe keys: normalized company name + city, website host, phone digits.
 Rows are Tier B: V says "Automated check only", never "Verified". WhatsApp numbers are
-unconfirmed until a live check; Z says so.
+unconfirmed until a live check; Z says so (and records the WhatsApp status:
+confirmed / candidate / none). Column G carries the decision-maker name when the
+gap check found one. A lead whose site already runs an AI chatbot gets no draft
+and is skipped from the append, not pitched as if it had no agent.
 AE chance uses the sheet formula (Border Clinic branch = 7 for this cohort).
+Follow-up drafts (Touch #2, Touch #3) live in the drafts file, not the sheet:
+the sheet has one Q column, so the follow-ups are generated alongside Touch #1
+and stored in the drafts JSON for the send step to use.
 
 Usage: python3 append.py --in drafts.json --crm crm-existing.json --out appended.json
   crm-existing.json: {"names": [...], "websites": [...], "phones": [...]} (normalized sets)
@@ -95,8 +101,14 @@ def build_row(r, sheet_row):
     evidence = (f"Automated Tier B check Dec 2, 2026: {rating_txt}. Website {r.get('website') or 'none'} "
                 f"(fetch: {fetch}). Strong booking calendar: {'yes' if site.get('strong_booking') else 'no'}. "
                 f"AI chat widget: {'yes' if site.get('has_chat') else 'no'}. "
+                f"AI chatbot already on site: {'yes' if site.get('has_ai_chatbot') else 'no'}. "
                 f"WhatsApp link on site: {'yes' if site.get('has_whatsapp') else 'no'}. "
                 f"Public email: {', '.join(site.get('emails', [])) or 'none found'}.")
+    if r.get("services"):
+        # The specific services found on the site, so the draft's offer names
+        # what they actually offer instead of the generic word "services".
+        svc = ", ".join(s[0] for s in r["services"])
+        evidence += f" Services on site: {svc}."
     if site.get("stale_year"):
         evidence += f" Latest copyright year found: {site['stale_year']}."
     phone = r.get("phone", "")
@@ -105,16 +117,27 @@ def build_row(r, sheet_row):
     website = r.get("website") or r.get("maps_url") or ""
     score = min(95, int(r.get("score", 0)))
     priority = "High" if score >= 80 else ("Medium" if score >= 65 else "Low")
-    channel = "WhatsApp" if phone else ("Email" if emails else "WhatsApp")
+    # The channel is the draft's channel (WhatsApp for MX/UAE, SMS for US/CA/GB/AU/IE/NZ),
+    # not the phone's presence: a lead with a phone but an SMS channel still gets SMS.
+    raw_channel = (r.get("draft_channel") or ("whatsapp" if phone else ("email" if emails else "whatsapp"))).lower()
+    channel = {"whatsapp": "WhatsApp", "sms": "SMS", "email": "Email"}.get(raw_channel, "WhatsApp")
+    # WhatsApp status: confirmed means a wa.me link was found on the site;
+    # candidate means a phone exists but no wa.me link, so whether the number is
+    # on WhatsApp is unproven. Tier A must confirm a candidate number before
+    # anything is sent to it.
+    wa_status = r.get("whatsapp_status", "candidate" if phone else "none")
     notes = (f"Tier B (ultra-marathon pilot): gap found by scripted website check Dec 2, 2026, "
-             f"not a live browser visit. WhatsApp number unconfirmed; verify live before sending. "
-             f"Fetch: {fetch}. English ratio: {site.get('english_ratio')}.")
+             f"not a live browser visit. WhatsApp number {wa_status}; verify live before sending. "
+             f"Fetch: {fetch}. English ratio: {site.get('english_ratio')}. "
+             f"A/B variant: {r.get('draft_variant', 'A')}.")
     alt = f"WhatsApp {phone}" if phone else ""
     all_alt = "; ".join(x for x in [f"Phone {phone}" if phone else "",
                                      f"Email {emails[0]}" if emails else "",
                                      f"Social: {social}" if social else ""] if x)
+    # Column G is the decision-maker name, when the gap check found one on the
+    # site or in the listing. Added Dec 2, 2026 (critique fix).
     return [str(sheet_row + 10), r.get("name_clean") or r.get("name", ""), website, INDUSTRY.get(vertical, vertical),
-            "Sharjah, UAE", PLATFORM, "", "", emails[0] if emails else "", "",
+            "Sharjah, UAE", PLATFORM, r.get("dm_name", "") or "", "", emails[0] if emails else "", "",
             need, evidence,
             "24/7 AI agent on WhatsApp (answers questions, cancels, reminds, books)",
             "$2,000", str(score), priority, r.get("draft", ""),
@@ -137,18 +160,42 @@ def main():
     hosts = set(crm.get("websites", []))
     phones = set(crm.get("phones", []))
     rows, skipped = [], []
+    # Intra-batch dedupe: the CRM check above only catches businesses already in
+    # the sheet. Two candidates in the SAME run can share a phone or a website
+    # (Sharjah audit, Dec 2, 2026: "Sharjah Orthodontist" and "Dr. Srinivasa R
+    # Bogavilli" shared a phone; "Imanco" and "Imanco Trading" shared a website),
+    # and both would be appended. Track what this batch already kept.
+    # A shared platform host (facebook.com, instagram.com) is NOT a duplicate:
+    # different businesses on the same platform have different pages, so platform
+    # hosts are excluded from the website dedupe (San Diego audit, Dec 2, 2026).
+    PLATFORM_HOSTS = {"facebook.com", "instagram.com", "linkedin.com", "x.com",
+                      "twitter.com", "youtube.com", "tiktok.com", "yelp.com"}
+    batch_phones, batch_hosts = set(), set()
     for r in data["rows"]:
+        # A lead whose site already runs an AI chatbot gets no standard draft
+        # (the pitch would be false). It is skipped from the append, not
+        # pitched as if it had no agent. Added Dec 2, 2026 (critique fix).
+        if r.get("draft_gap") == "has_ai_chatbot" or not r.get("draft"):
+            skipped.append((r.get("name"), "already has an AI chatbot, no draft")); continue
         key_name = norm_name(r.get("name", ""))
         host = norm_host(r.get("website", ""))
         ph = norm_phone(r.get("phone", ""))
         if key_name and key_name in names:
             skipped.append((r.get("name"), "name in CRM")); continue
-        if host and host in hosts:
+        if host and host in hosts and host not in PLATFORM_HOSTS:
             skipped.append((r.get("name"), "website in CRM")); continue
         if ph and ph in phones:
             skipped.append((r.get("name"), "phone in CRM")); continue
+        if ph and ph in batch_phones:
+            skipped.append((r.get("name"), "phone already in this batch")); continue
+        if host and host in batch_hosts and host not in PLATFORM_HOSTS:
+            skipped.append((r.get("name"), "website already in this batch")); continue
         if not r.get("phone") and not (r.get("site", {}).get("emails")):
             skipped.append((r.get("name"), "no contact path")); continue
+        if ph:
+            batch_phones.add(ph)
+        if host and host not in PLATFORM_HOSTS:
+            batch_hosts.add(host)
         rows.append(r)
     print(f"dedupe: {len(data['rows'])} -> {len(rows)} kept, {len(skipped)} skipped")
     for name, why in skipped[:20]:

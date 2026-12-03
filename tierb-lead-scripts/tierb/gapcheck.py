@@ -19,17 +19,38 @@ books; it does not answer questions, send reminders, or cancel in natural langua
 and a live-chat widget is not an AI agent. "No booking" is not a gap and scores
 nothing. The AI-agent gap is the baseline for every Tier B lead (the script cannot
 prove a site runs an AI agent; only the Tier A live check can disprove it), so every
-lead carries it. The score ranks leads by the gap plus reachability and substance.
+lead carries it. The score ranks leads by the gap plus reachability, substance,
+ability to pay, and message volume.
   ai_agent_gap (baseline, every lead): +40
-  no_website: +15
-  broken_or_thin site: +10
+  no_website: +5 (was +15; a business with no website is often the least able to
+    pay, so it scores less than a business with a professional site. No website
+    is still not a penalty: it still scores positive.)
+  good website (fetched OK, not broken/thin): +10 (signals they invest in digital)
+  broken_or_thin site: +5
+  has online booking: +10 (signals they already spend on software)
   no_english_for_us_facing: +10
   WhatsApp CONFIRMED (wa.me link on the site): +15
   phone present (WhatsApp unconfirmed): +5
   has_public_email: +5
+  message volume (reviews): 100+ reviews: +10; 50+ reviews: +5 (a proxy for how
+    many inbound messages the business gets; that is the business that needs an agent)
   rating >= 4.5 and reviews >= 20: +15
   rating >= 4.0 and reviews >= 10: +10
+  vertical value: dental/legal/clinic/medspa +10; salon/veterinary/auto/home +5;
+    restaurant/fitness +0 (a high-value vertical is worth more than a low-value one)
+  has_ai_chatbot (the site already runs an AI chatbot): -30 and the gap
+    "has_ai_chatbot" (the pitch is wrong for them; they are deprioritized)
   (rating terms are tiebreaks only, never written into drafts)
+
+Also extracted per lead (for the draft and the CRM):
+  services: up to 2 services the business lists on its site, so the draft names
+    what they actually offer instead of the generic word "services".
+  dm_name: the decision-maker's name (Dr. X, or an owner/founder/manager first
+    name) found on the site or in the listing, so the draft can greet a person.
+  whatsapp_status: confirmed / candidate / none. A candidate number is a phone
+    from Maps with no wa.me link, so whether it is on WhatsApp is unproven;
+    Tier A must confirm it before anything is sent.
+  has_ai_chatbot: the site runs an AI chatbot already.
 
 Usage: python3 gapcheck.py --in candidates.json --out scored.json --top N
 """
@@ -49,6 +70,126 @@ WEAK_BOOKING = ["book now", "book an appointment", "book online", "reservar",
 CHAT_SIGNALS = ["intercom", "drift.com", "tidio", "crisp.chat", "tawk.to",
                 "livechat", "chatbot", "zendesk", "hubspot", "messenger.com",
                 "smartsupp", "jivochat", "purechat"]
+# AI chatbot platforms and phrases. A live-chat widget is NOT an AI agent, but
+# an actual AI chatbot IS one, so a site running one makes the pitch wrong
+# ("you don't have an AI assistant" is false). Detected separately from
+# CHAT_SIGNALS so the score can penalize it and the draft can be withheld.
+# Added Dec 2, 2026 (critique fix).
+AI_CHATBOT_SIGNALS = ["manychat", "chatfuel", "landbot", "botpress", "rasa",
+                      "dialogflow", "ada.cx", "forethought", "ultimate.ai",
+                      "yellow.ai", "kore.ai", "boost.ai", "cognigy",
+                      "chatbot", "ai assistant", "virtual assistant",
+                      "ai agent", "automated assistant", "ask our ai",
+                      "powered by ai"]
+# Common services per vertical, as (English, Spanish) pairs. Used to give each
+# draft one specific detail: the offer names the services the business actually
+# lists on its site instead of the generic word "services". Only the top 2
+# matched services are used. Added Dec 2, 2026 (critique fix: drafts were a
+# mail merge with no specific detail).
+SERVICES = {
+    "dental": [("implants", "implantes"), ("orthodontics", "ortodoncia"),
+               ("braces", "brackets"), ("whitening", "blanqueamiento"),
+               ("veneers", "carillas"), ("root canal", "endodoncia"),
+               ("cleaning", "limpieza"), ("crowns", "coronas"),
+               ("dentures", "dentaduras"), ("extraction", "extracción")],
+    "salon": [("haircut", "corte"), ("coloring", "coloración"),
+              ("balayage", "balayage"), ("keratin", "keratina"),
+              ("manicure", "manicura"), ("pedicure", "pedicura"),
+              ("extensions", "extensiones"), ("styling", "peinado"),
+              ("blowout", "secado"), ("braids", "trenzas")],
+    "restaurant": [("breakfast", "desayuno"), ("lunch", "almuerzo"),
+                   ("dinner", "cena"), ("brunch", "brunch"),
+                   ("catering", "catering"), ("delivery", "entrega"),
+                   ("takeaway", "para llevar"), ("reservations", "reservas")],
+    "auto": [("oil change", "cambio de aceite"), ("brake repair", "reparación de frenos"),
+             ("tire rotation", "rotación de llantas"), ("alignment", "alineación"),
+             ("diagnostics", "diagnóstico"), ("transmission", "transmisión"),
+             ("engine repair", "reparación de motor"), ("battery", "batería")],
+    "veterinary": [("vaccination", "vacunación"), ("surgery", "cirugía"),
+                   ("grooming", "estética"), ("boarding", "hospedaje"),
+                   ("dental cleaning", "limpieza dental"), ("checkup", "revisión")],
+    "clinic": [("consultation", "consulta"), ("checkup", "revisión"),
+               ("lab tests", "análisis"), ("ultrasound", "ecografía"),
+               ("vaccination", "vacunación"), ("physical therapy", "fisioterapia")],
+    "medspa": [("botox", "botox"), ("fillers", "rellenos"),
+               ("laser", "láser"), ("facial", "facial"),
+               ("chemical peel", "peeling"), ("microneedling", "microneedling"),
+               ("body contouring", "contorno corporal")],
+    "home": [("plumbing", "plomería"), ("electrical", "electricidad"),
+             ("hvac", "aire acondicionado"), ("roofing", "techo"),
+             ("pest control", "control de plagas"), ("cleaning", "limpieza"),
+             ("landscaping", "jardinería"), ("painting", "pintura")],
+    "legal": [("consultation", "consulta"), ("divorce", "divorcio"),
+              ("immigration", "inmigración"), ("injury", "lesiones"),
+              ("contracts", "contratos"), ("wills", "testamentos")],
+    "fitness": [("personal training", "entrenamiento personal"), ("yoga", "yoga"),
+                ("pilates", "pilates"), ("crossfit", "crossfit"),
+                ("spinning", "spinning"), ("martial arts", "artes marciales"),
+                ("dance", "baile"), ("membership", "membresía")],
+}
+# Vertical value tier: what a client in this vertical is worth. A dental clinic
+# or a law firm is worth more than a car wash, so the score ranks them higher.
+# Added Dec 2, 2026 (critique fix: the score treated all verticals equally).
+VERTICAL_VALUE = {
+    "dental": 10, "legal": 10, "clinic": 10, "medspa": 10,
+    "salon": 5, "veterinary": 5, "auto": 5, "home": 5,
+    "restaurant": 0, "fitness": 0,
+}
+
+def extract_dm_name(text, name="", description=""):
+    """Find the decision-maker's name in the site text, the Maps name, or the
+    description. Returns the greeting form ("Dr. Smith" or "John") or None.
+    Patterns: "Dr. <Name>", "Owner: <Name>", "Founder <Name>", "Manager <Name>",
+    "Director <Name>", "Contact <Name>", "Meet Dr. <Name>". The first match
+    wins. A name is 1-3 capitalized words; a business name is not a person, so
+    a match must follow one of the role words above. Business-type words
+    (Dental, Clinic, Salon, etc.) are stripped from the end of a matched name:
+    "Dr. Carlos Ruiz Dental" is Dr. Ruiz, not Dr. Dental. Added Dec 2, 2026
+    (critique fix: drafts opened "Hi team at" because no DM was ever found)."""
+    BUSINESS_WORDS = {"dental", "dentist", "clinic", "clinica", "salon", "saloon",
+                      "spa", "medspa", "restaurant", "cafe", "coffee", "bakery",
+                      "auto", "garage", "gym", "fitness", "yoga", "pilates",
+                      "veterinary", "vet", "legal", "law", "medical", "center",
+                      "centre", "studio", "shop", "store", "pharmacy"}
+    # Words that are not a person's name, so a match like "Contact Us" or
+    # "Contact Our Team" is not taken as a DM name.
+    NOT_A_NAME = {"us", "me", "our", "the", "a", "an", "for", "to", "with",
+                  "your", "my", "we", "they", "it", "this", "that", "more",
+                  "get", "book", "call", "visit", "see", "learn", "find",
+                  "home", "about", "services", "contact", "team", "today",
+                  "now", "online", "free", "new"}
+    def clean_parts(parts):
+        # Drop trailing business-type words; drop the match if nothing is left.
+        while parts and parts[-1].lower() in BUSINESS_WORDS:
+            parts = parts[:-1]
+        return parts
+    hay = f"{text} {name} {description}"
+    m = re.search(r"Dr\.?\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})", hay)
+    if m:
+        parts = clean_parts(m.group(1).split())
+        if parts and parts[0].lower() not in NOT_A_NAME:
+            return f"Dr. {parts[-1]}"
+    m = re.search(r"(?i:owner|founder|manager|director|contact|meet)\s*:?\s*(?:is\s+)?([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})", hay)
+    if m:
+        parts = clean_parts(m.group(1).split())
+        if parts and parts[0].lower() not in NOT_A_NAME:
+            return parts[0]
+    return None
+
+def extract_services(text, vertical):
+    """Return up to 2 services the business lists on its site, as (en, es)
+    pairs, matched against the vertical's service list. Order follows the
+    SERVICES list, not frequency, so the most standard services come first.
+    Added Dec 2, 2026 (critique fix: the offer named only the generic word
+    "services")."""
+    low = (text or "").lower()
+    found = []
+    for en, es in SERVICES.get(vertical, []):
+        if en in low or es in low:
+            found.append((en, es))
+        if len(found) >= 2:
+            break
+    return found
 PLACEHOLDER = ["under construction", "coming soon", "lorem ipsum", "sitio en construccion",
                "sitio en construcción", "proximamente", "próximamente", "page not found",
                "404 not found", "error 404", "domain for sale", "this domain"]
@@ -65,13 +206,14 @@ def visible_text(html):
     html = re.sub(r"<[^>]+>", " ", html)
     return re.sub(r"\s+", " ", html).strip()
 
-def check_site(url):
+def check_site(url, vertical="", name="", description=""):
     out = {"fetch": "none", "status": None, "strong_booking": False, "weak_booking": False,
-           "has_chat": False, "has_whatsapp": False, "emails": [], "social": [],
+           "has_chat": False, "has_ai_chatbot": False, "has_whatsapp": False, "emails": [], "social": [],
            "english_ratio": None, "us_facing": False, "broken": False, "thin": False,
-           "stale_year": None, "text_len": 0, "error": ""}
+           "stale_year": None, "text_len": 0, "error": "", "services": [], "dm_name": None}
     if not url:
         out["fetch"] = "no_url"
+        out["dm_name"] = extract_dm_name("", name, description)
         return out
     if requests is None:
         out["error"] = "requests not installed"
@@ -82,6 +224,7 @@ def check_site(url):
         out["fetch"] = "ok" if r.status_code == 200 else f"http_{r.status_code}"
         if r.status_code != 200:
             out["broken"] = True
+            out["dm_name"] = extract_dm_name("", name, description)
             return out
         html = r.text
         low = html.lower()
@@ -90,7 +233,10 @@ def check_site(url):
         out["strong_booking"] = any(s in low for s in STRONG_BOOKING)
         out["weak_booking"] = any(s in low for s in WEAK_BOOKING)
         out["has_chat"] = any(s in low for s in CHAT_SIGNALS)
+        out["has_ai_chatbot"] = any(s in low for s in AI_CHATBOT_SIGNALS)
         out["has_whatsapp"] = ("wa.me" in low) or ("api.whatsapp.com" in low)
+        out["services"] = extract_services(text, vertical)
+        out["dm_name"] = extract_dm_name(text, name, description)
         out["emails"] = sorted(set(e.lower() for e in EMAIL_RE.findall(html)
                                     if not e.lower().endswith((".png", ".jpg", ".gif", ".webp"))))[:3]
         if "instagram.com/" in low:
@@ -120,6 +266,43 @@ def check_site(url):
         out["broken"] = True
         return out
 
+# Name keywords that reclassify a lead's vertical. The harvest assigns a vertical
+# by discovery query, but a business can match several queries and get the wrong
+# one (a salon found by an auto query, a restaurant found by a dental query).
+# The name is the ground truth: if it clearly names a different vertical, the
+# vertical is corrected before scoring, so the draft uses the right noun and the
+# right question set. Checked in order; the first match wins. Only the listed
+# keywords trigger a change; a name with no keyword keeps its query vertical.
+# Added Dec 2, 2026 after the Sharjah audit found 13 misclassified rows, 5 with
+# a wrong draft noun ("book the visit" for a restaurant, "book the visit" for a
+# salon). "centre"/"center" alone is NOT a clinic keyword: "Jawaher Center" and
+# "Everyday Center" are not clinics. "spa" alone is NOT a medspa keyword: it
+# appears in salon names too.
+VERTICAL_KEYWORDS = [
+    ("restaurant", ["restaurant", "cafe", "coffee", "bakery", "bakes", "steak house",
+                    "pizzeria", "burger", "food", "kitchen", "diner", "eatery",
+                    "canteen", "cafeteria"]),
+    ("salon", ["salon", "saloon", "barber", "beauty", "nail", "henna", "ladies"]),
+    ("dental", ["dental", "dentist", "orthodont"]),
+    ("veterinary", ["vet", "veterinary", "pet", "animal"]),
+    ("clinic", ["clinic", "medical", "polyclinic", "doctor"]),
+    ("medspa", ["medspa", "med spa", "aesthetic"]),
+    ("legal", ["advocate", "legal", "law", "attorney", "lawyer"]),
+    ("auto", ["auto", "car", "motor", "garage"]),
+    ("home", ["plumb", "electric", "hvac", "roof", "air condition", "sanitary",
+              "hardware", "refrigeration"]),
+    ("fitness", ["gym", "yoga", "fitness", "pilates", "crossfit"]),
+]
+
+def reclassify_vertical(name, current):
+    """Correct the vertical from the business name. Returns (vertical, changed).
+    A name keyword for a different vertical overrides the query vertical."""
+    low = (name or "").lower()
+    for vertical, keywords in VERTICAL_KEYWORDS:
+        if any(k in low for k in keywords):
+            return vertical, (vertical != current)
+    return current, False
+
 def score(c, s):
     pts = 0
     gaps = []
@@ -129,15 +312,33 @@ def score(c, s):
     # form or a live-chat widget does NOT remove the gap (Joe, Dec 2): a booking
     # form books, it does not answer questions, send reminders, or cancel in
     # natural language, and a live-chat widget is not an AI agent.
+    # REBALANCED Dec 2, 2026 (critique fix): the old score rewarded the businesses
+    # least able to pay (no website +15) and treated all verticals equally. The
+    # new score adds ability-to-pay signals (a professional site and online
+    # booking mean the business already spends on software), a message-volume
+    # proxy (review count), and a vertical value tier (a dental clinic is worth
+    # more than a car wash). No website is still not a penalty (it still scores
+    # positive), it just scores less than a good website.
     pts += 40
     gaps.append("ai_agent_gap")
+    if s.get("has_ai_chatbot"):
+        # They already have an AI agent, so the pitch is wrong. Penalize hard
+        # and flag it so the lead is deprioritized, not pitched as if it had no agent.
+        pts -= 30
+        gaps.append("has_ai_chatbot")
     if not c.get("website"):
-        pts += 15
+        pts += 5
         gaps.append("no_website")
     else:
         if s["broken"] or s["thin"]:
-            pts += 10
+            pts += 5
             gaps.append("broken_site" if s["broken"] else "thin_site")
+        else:
+            # A professional, working site signals the business invests in digital.
+            pts += 10
+        if s.get("strong_booking") or s.get("weak_booking"):
+            # Online booking signals they already spend on software.
+            pts += 10
         if s.get("us_facing") and (s.get("english_ratio") or 1) < 0.4:
             pts += 10
             gaps.append("no_english_us")
@@ -147,6 +348,15 @@ def score(c, s):
         pts += 5
     if s["emails"]:
         pts += 5
+    # Message volume proxy: a business with many reviews gets many customers,
+    # hence many inbound messages. That is the business that actually needs an agent.
+    reviews = c.get("reviews") or 0
+    if reviews >= 100:
+        pts += 10
+    elif reviews >= 50:
+        pts += 5
+    # Vertical value: a high-value vertical is worth more than a low-value one.
+    pts += VERTICAL_VALUE.get(c.get("vertical", ""), 0)
     return pts, gaps
 
 def enrich_ratings(cands):
@@ -179,8 +389,17 @@ def main():
     data = json.load(open(args.inp))
     cands = data["candidates"]
     print(f"gap-checking {len(cands)} candidates ({args.workers} workers)")
+    # Correct the vertical from the business name BEFORE checking the site: the
+    # harvest assigns it by discovery query, which misclassifies businesses that
+    # match several queries. check_site() uses the vertical to extract the
+    # business's services, so it needs the corrected vertical, not the query one.
+    for c in cands:
+        new_vertical, changed = reclassify_vertical(c.get("name", ""), c.get("vertical", ""))
+        if changed:
+            c["vertical"] = new_vertical
     with ThreadPoolExecutor(max_workers=args.workers) as ex:
-        futs = {ex.submit(check_site, c.get("website", "")): c for c in cands}
+        futs = {ex.submit(check_site, c.get("website", ""), c.get("vertical", ""),
+                          c.get("name", ""), c.get("description", "")): c for c in cands}
         for fut in as_completed(futs):
             c = futs[fut]
             c["site"] = fut.result()
@@ -190,6 +409,22 @@ def main():
         r = ratings.get(c["place_id"], {})
         c["rating"] = r.get("rating")
         c["reviews"] = r.get("reviews")
+        # The vertical was already corrected before check_site() (above), so the
+        # services and the score use the corrected vertical.
+        # WhatsApp status: confirmed means a wa.me link was found on the site;
+        # candidate means a phone exists but no wa.me link was found, so whether
+        # the number is on WhatsApp is unproven. Tier A must confirm a candidate
+        # number is on WhatsApp before anything is sent to it.
+        if c["site"].get("has_whatsapp"):
+            c["whatsapp_status"] = "confirmed"
+        elif c.get("phone"):
+            c["whatsapp_status"] = "candidate"
+        else:
+            c["whatsapp_status"] = "none"
+        # The decision-maker name comes from the site (extracted in check_site).
+        c["dm_name"] = c["site"].get("dm_name")
+        # The specific services come from the site (extracted in check_site).
+        c["services"] = c["site"].get("services", [])
         # Booking is draft context only (names the booking they already have when
         # present), never a gap and never a disqualifier.
         c["has_booking"] = bool(c["site"].get("strong_booking") or c["site"].get("weak_booking"))

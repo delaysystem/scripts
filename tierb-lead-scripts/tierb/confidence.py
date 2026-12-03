@@ -13,6 +13,7 @@ Score 0-100, from the scripted evidence only:
   Gap evidence (0-25):
     fetched site shows no AI chat widget (no AI agent): 25
     fetched site shows a chat widget (widget is not an AI agent, gap still likely): 10
+    site already runs an AI chatbot: -30 (the gap is likely false)
     no website (no site means no AI agent, absence is certain): 25
     fetch failed: 0
   Contact reachability (0-25):
@@ -22,6 +23,10 @@ Score 0-100, from the scripted evidence only:
   Business substance (0-10):
     rated 4.0+ with 10+ reviews: 10
     rated: 5
+  Actionability (0-10, added Dec 2, 2026):
+    decision-maker name found: 5
+    50+ reviews (message-volume proxy): 5
+  The score is clamped to 0-100.
 
 Levels: High 80+, Medium 50-79, Low below 50.
 Promotion order (Joe, Dec 2, 2026): Low first, then Medium, then High. Tier A exists
@@ -83,7 +88,11 @@ def confidence(lead, rec, wa):
     else:
         score += 5; reasons.append("site fetch failed, gap is inferred")
     if fetch == "ok":
-        if not site.get("has_chat"):
+        if site.get("has_ai_chatbot"):
+            # The site already runs an AI chatbot, so the gap is likely false.
+            # Penalize hard: this lead should not be promoted on the AI-agent gap.
+            score -= 30; reasons.append("site already runs an AI chatbot, gap likely false")
+        elif not site.get("has_chat"):
             score += 25; reasons.append("no AI chat widget seen, no AI agent")
         else:
             score += 10; reasons.append("chat widget present, but a widget is not an AI agent")
@@ -104,6 +113,14 @@ def confidence(lead, rec, wa):
         score += 10; reasons.append("rated 4.0+ with 10+ reviews")
     elif rating:
         score += 5; reasons.append("rated")
+    # Added Dec 2, 2026 (critique fix): a named decision-maker makes the lead
+    # more actionable, and a high review count is a proxy for how many inbound
+    # messages the business gets (the business that actually needs an agent).
+    if site.get("dm_name") or (rec or {}).get("dm_name"):
+        score += 5; reasons.append("decision-maker name found")
+    if reviews >= 50:
+        score += 5; reasons.append("50+ reviews, high message volume")
+    score = max(0, min(100, score))
     level = "High" if score >= 80 else ("Medium" if score >= 50 else "Low")
     return score, level, reasons
 

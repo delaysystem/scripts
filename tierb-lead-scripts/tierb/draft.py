@@ -9,7 +9,8 @@ to the agent with "I build you" (Yo le construyo / Le construyo), never a bare
 (hours, menu, location, directions for restaurants; hours, location, services,
 prices for other verticals), so the reader does not think the agent is only for
 reservations or bookings: it is general.
-  1. Greeting: "Hola equipo de {name}," / "Hi team at {name},"
+  1. Greeting: "Hola equipo de {name}," / "Hi team at {name}," (or "Hola {dm}," /
+     "Hi {dm}," when a decision-maker name was found on the site).
   2. Problem: the business has no AI assistant.
        has booking: "su sitio agenda {noun}s, pero no tienen asistente de IA."
        needs agent: "no tienen asistente de IA {channel}."
@@ -18,9 +19,23 @@ reservations or bookings: it is general.
        "Soy Maximo, ingeniero en Mexicali. Le construyo un asistente de IA que
        atiende 24 horas, responde sobre {questions}, cancela en lenguaje natural,
        manda recordatorios y agenda {object} al momento."
+       The {questions} name the SPECIFIC services the business lists on its site
+       (e.g. "implants, whitening") instead of the generic word "services",
+       when the gap check found them.
   4. CTA: "¿Le mando un clip de 45 segundos donde el asistente agenda una
      {noun}?" / "Want me to send a 45-second clip of the assistant booking a {noun}?"
+     Variant B (A/B test): "Responda SÍ y le mando un clip..." / "Reply YES and
+     I'll send a 45-second clip...".
   5. Sign-off: "Maximo"
+
+Follow-ups (Dec 2, 2026): Touch #2 (3 days after Touch #1) and Touch #3
+(7 days after Touch #2) are generated at the same time as Touch #1, so the
+sequence exists before anything sends. A single first message is not enough:
+most outreach replies come on the second or third touch.
+
+A site that already runs an AI chatbot gets NO standard draft (the pitch would
+be false). It is flagged as has_ai_chatbot and kept in the output with an empty
+draft, so it can be handled separately, not pitched as if it had no agent.
 
 Channel (Joe, Dec 2, 2026): the channel is the one the business's customers
 actually use. Mexico gets WhatsApp ("on your WhatsApp" / "en su WhatsApp").
@@ -149,7 +164,10 @@ def pick_gap(c):
 def clean_name(name):
     """Maps names are sometimes keyword-stuffed ('Dentista en Tijuana Dentista: ... midentistatj.com ...'
     or 'DentarteTj | Dentista en Tijuana'). Keep the part before the first colon, pipe, or URL,
-    at most 4 words, and never end on a dangling preposition."""
+    at most 4 words, and never end on a dangling preposition or punctuation.
+    A trailing '(' or '-' comes from the 4-word cap cutting a name like
+    'Hair corner salon (Main Branch' or 'Kaara Saaram Restaurant - Al Majaz'
+    (Sharjah audit, Dec 2, 2026)."""
     n = (name or "")
     for sep in [":", "|", "http"]:
         n = n.split(sep)[0]
@@ -162,13 +180,29 @@ def clean_name(name):
         words = words[:4]
     while words and words[-1].lower() in ("de", "la", "el", "en", "y", "a", "del", "los", "las", "&", "and"):
         words = words[:-1]
+    # Strip a trailing dangling punctuation mark left by the cap ("(", "-", ",", ".").
+    while words and words[-1] in ("(", ")", "-", ",", ".", "–", "—"):
+        words = words[:-1]
     return " ".join(words) or name
 
-def build(c, channel=None):
+def build(c, channel=None, variant="A"):
     vertical = c.get("vertical", "clinic")
     noun_es, noun_en, result_es, result_en = NOUNS.get(vertical, NOUNS["clinic"])
-    questions_es = QUESTIONS_ES.get(vertical, DEFAULT_QUESTIONS_ES)
-    questions_en = QUESTIONS_EN.get(vertical, DEFAULT_QUESTIONS_EN)
+    # Specific services: if the gap check found services the business lists on
+    # its site, name them in the offer instead of the generic word "services".
+    # "hours, location, services, prices" becomes "hours, location, implants,
+    # whitening, prices" (or the Spanish equivalent). Restaurants keep the
+    # standard questions (the menu is already specific). Added Dec 2, 2026
+    # (critique fix: drafts were a mail merge with no specific detail).
+    services = c.get("services", []) or []
+    if services and vertical != "restaurant":
+        svc_en = ", ".join(s[0] for s in services)
+        svc_es = ", ".join(s[1] for s in services)
+        questions_es = f"horarios, ubicación, {svc_es} y precios"
+        questions_en = f"hours, location, {svc_en}, prices"
+    else:
+        questions_es = QUESTIONS_ES.get(vertical, DEFAULT_QUESTIONS_ES)
+        questions_en = QUESTIONS_EN.get(vertical, DEFAULT_QUESTIONS_EN)
     obj_es = "la " + noun_es
     obj_en = "the " + noun_en
     # English article for the CTA noun: "an appointment" (vowel), "a table" (consonant).
@@ -181,6 +215,12 @@ def build(c, channel=None):
     channel_en = CHANNEL_EN.get(ch, CHANNEL_EN["whatsapp"])
     gap_key = pick_gap(c)
     site = c.get("site", {}) or {}
+    # A site that already runs an AI chatbot makes the standard pitch wrong
+    # ("you don't have an AI assistant" is false). Do not generate the standard
+    # draft; flag it so the lead is handled separately (a replacement pitch or a
+    # drop), not pitched as if it had no agent. Added Dec 2, 2026 (critique fix).
+    if site.get("has_ai_chatbot"):
+        return "", ("en" if (site.get("english_ratio") or 0) >= 0.5 else "es"), "has_ai_chatbot"
     # Language: use the site's English ratio when the site was read. When the
     # site could not be read (no website, fetch failed, or too little
     # English/Spanish text to measure, e.g. an Arabic site), fall back to the
@@ -196,30 +236,106 @@ def build(c, channel=None):
         country = ((c.get("address", {}) or {}).get("country", "") or "").upper()
         english = country not in SPANISH_COUNTRIES
     name = clean_name(c.get("name", "").strip())
+    # Greeting: a named decision-maker gets a personal greeting ("Hi Dr. Lopez,",
+    # "Hola Sarah,"); otherwise the standard team greeting. Added Dec 2, 2026
+    # (critique fix: every draft opened "Hi team at" because no DM was found).
+    dm = c.get("dm_name")
+    def greeting_en(nm):
+        return f"Hi {dm}," if dm else f"Hi team at {nm},"
+    def greeting_es(nm):
+        return f"Hola {dm}," if dm else f"Hola equipo de {nm},"
+    # CTA variants (A/B test, Dec 2, 2026): A is the current clip offer; B is a
+    # "reply YES" CTA, a clearer low-friction action. The variant is assigned
+    # by the caller (alternating by index) and recorded as draft_variant, so
+    # replies can be compared by variant.
+    def cta_en():
+        if variant == "B":
+            return f"Reply YES and I'll send a 45-second clip of the assistant booking {art_en} {noun_en}?"
+        return f"Want me to send a 45-second clip of the assistant booking {art_en} {noun_en}?"
+    def cta_es():
+        if variant == "B":
+            return f"Responda SÍ y le mando un clip de 45 segundos donde el asistente agenda una {noun_es}?"
+        return f"¿Le mando un clip de 45 segundos donde el asistente agenda una {noun_es}?"
     def render(nm):
         if english:
-            return (f"Hi team at {nm}, {PROBLEM_EN[gap_key].format(noun=noun_en, channel=channel_en)} "
+            return (f"{greeting_en(nm)} {PROBLEM_EN[gap_key].format(noun=noun_en, channel=channel_en)} "
                     f"{OFFER_EN.format(questions=questions_en, object=obj_en)} "
-                    f"Want me to send a 45-second clip of the assistant booking {art_en} {noun_en}? Maximo")
-        return (f"Hola equipo de {nm}, {PROBLEM_ES[gap_key].format(noun=noun_es, channel=channel_es)} "
+                    f"{cta_en()} Maximo")
+        return (f"{greeting_es(nm)} {PROBLEM_ES[gap_key].format(noun=noun_es, channel=channel_es)} "
                 f"{OFFER_ES.format(questions=questions_es, object=obj_es)} "
-                f"¿Le mando un clip de 45 segundos donde el asistente agenda una {noun_es}? Maximo")
+                f"{cta_es()} Maximo")
     draft = render(name)
-    # Hard guard: never ship a draft at 65+ words. Shorten the name, then drop "equipo de".
-    # After trimming, strip a trailing "&"/"and"/preposition so the greeting never
-    # ends on a dangling word ("Downtown Nail &", "San Diego Periodontics &").
+    # Hard guard: never ship a draft at 65+ words. First drop "equipo de" /
+    # "team at" (saves 2 words and keeps the business name); only then shorten
+    # the name. After trimming, strip a trailing "&"/"and"/preposition so the
+    # greeting never ends on a dangling word ("Downtown Nail &", "San Diego
+    # Periodontics &").
     def trim_name(nm):
         words = nm.split()
         while words and words[-1].lower() in ("de", "la", "el", "en", "y", "a", "del", "los", "las", "&", "and"):
             words = words[:-1]
         return " ".join(words) or nm
+    if len(draft.split()) >= 65:
+        draft = draft.replace("Hola equipo de ", "Hola ").replace("Hi team at ", "Hi ")
     while len(draft.split()) >= 65 and len(name.split()) > 1:
         name = trim_name(" ".join(name.split()[:-1]))
         draft = render(name)
-    if len(draft.split()) >= 65:
-        draft = draft.replace("Hola equipo de ", "Hola ").replace("Hi team at ", "Hi ")
+        if len(draft.split()) >= 65:
+            draft = draft.replace("Hola equipo de ", "Hola ").replace("Hi team at ", "Hi ")
     c["name_clean"] = name
     return draft, ("en" if english else "es"), gap_key
+
+def build_followup(c, touch, channel=None, lang=None, variant="A"):
+    """Follow-up drafts (Touch #2 and Touch #3). A single first message is not
+    enough: most outreach replies come on the second or third touch, so the
+    system generates the follow-ups at the same time as Touch #1. They follow
+    the same rules (under 65 words, no links, no 'verified', clear CTA, sign-off
+    Maximo) and reuse the lead's noun, channel, and language. Touch #2 goes 3
+    days after Touch #1; Touch #3 goes 7 days after Touch #2. Added Dec 2, 2026
+    (critique fix: the system generated one draft per lead and had no follow-up).
+    Returns (draft, lang)."""
+    vertical = c.get("vertical", "clinic")
+    noun_es, noun_en, result_es, result_en = NOUNS.get(vertical, NOUNS["clinic"])
+    art_en = "an" if noun_en[:1].lower() in "aeiou" else "a"
+    ch = channel or pick_channel(c)
+    # Channel phrases for the follow-ups. Touch #2 says "for your WhatsApp" /
+    # "para su WhatsApp" (WhatsApp) or "for your texts" / "para sus mensajes de
+    # texto" (SMS). Touch #3 says "on your WhatsApp" / "en su WhatsApp" or
+    # "answering your texts" / "respondiendo sus mensajes de texto".
+    T2_CHANNEL_EN = {"whatsapp": "for your WhatsApp", "sms": "for your texts"}
+    T2_CHANNEL_ES = {"whatsapp": "para su WhatsApp", "sms": "para sus mensajes de texto"}
+    T3_CHANNEL_EN = {"whatsapp": "on your WhatsApp", "sms": "answering your texts"}
+    T3_CHANNEL_ES = {"whatsapp": "en su WhatsApp", "sms": "respondiendo sus mensajes de texto"}
+    t2_ch_en = T2_CHANNEL_EN.get(ch, T2_CHANNEL_EN["whatsapp"])
+    t2_ch_es = T2_CHANNEL_ES.get(ch, T2_CHANNEL_ES["whatsapp"])
+    t3_ch_en = T3_CHANNEL_EN.get(ch, T3_CHANNEL_EN["whatsapp"])
+    t3_ch_es = T3_CHANNEL_ES.get(ch, T3_CHANNEL_ES["whatsapp"])
+    name = clean_name(c.get("name", "").strip())
+    dm = c.get("dm_name")
+    if lang is None:
+        lang = c.get("draft_lang", "en")
+    english = (lang == "en")
+    if touch == 2:
+        if english:
+            greet = f"Hi {dm}," if dm else f"Hi team at {name},"
+            return (f"{greet} I wrote about an AI assistant {t2_ch_en}. It answers "
+                    f"questions, cancels bookings, and sends reminders, 24/7. Want me to send a "
+                    f"45-second clip of it booking {art_en} {noun_en}? Maximo", "en")
+        greet = f"Hola {dm}," if dm else f"Hola equipo de {name},"
+        return (f"{greet} le escribí sobre un asistente de IA {t2_ch_es}. Responde "
+                f"preguntas, cancela citas y manda recordatorios, 24 horas. ¿Le mando un clip "
+                f"de 45 segundos donde el asistente agenda una {noun_es}? Maximo", "es")
+    # Touch #3: the final check-in. Names the clip in the CTA so the reader
+    # knows exactly what they get.
+    if english:
+        greet = f"Hi {dm}," if dm else f"Hi team at {name},"
+        return (f"{greet} last note on this. An AI assistant {t3_ch_en} would answer "
+                f"questions and book {noun_en}s while you work. If that is useful, reply and "
+                f"I'll send a 45-second clip of it booking {art_en} {noun_en}. Maximo", "en")
+    greet = f"Hola {dm}," if dm else f"Hola equipo de {name},"
+    return (f"{greet} última nota sobre esto. Un asistente de IA {t3_ch_es} respondería "
+            f"preguntas y agendaría {noun_es}s mientras trabaja. Si le sirve, responda y le "
+            f"mando un clip de 45 segundos donde el asistente agenda una {noun_es}. Maximo", "es")
 
 def check(draft):
     problems = []
@@ -247,8 +363,28 @@ def main():
     data = json.load(open(args.inp))
     rows = []
     bad = 0
-    for c in data["top"]:
-        draft, lang, gap_key = build(c, channel=args.channel)
+    skipped_chatbot = 0
+    for i, c in enumerate(data["top"]):
+        # A/B variant: alternate A/B by index so each batch is split evenly and
+        # replies can be compared by variant. Recorded as draft_variant.
+        variant = "A" if i % 2 == 0 else "B"
+        draft, lang, gap_key = build(c, channel=args.channel, variant=variant)
+        if gap_key == "has_ai_chatbot":
+            # The site already runs an AI chatbot, so the standard pitch is
+            # wrong. No draft is generated; the lead is kept in the output with
+            # the flag so it can be handled separately, not pitched as if it
+            # had no agent.
+            skipped_chatbot += 1
+            c["draft"] = ""
+            c["draft_lang"] = lang
+            c["draft_gap"] = gap_key
+            c["draft_words"] = 0
+            c["draft_channel"] = args.channel or pick_channel(c)
+            c["draft_variant"] = variant
+            c["draft_touch2"] = ""
+            c["draft_touch3"] = ""
+            rows.append(c)
+            continue
         problems = check(draft)
         if problems:
             bad += 1
@@ -258,13 +394,23 @@ def main():
         c["draft_gap"] = gap_key
         c["draft_words"] = len(draft.split())
         c["draft_channel"] = args.channel or pick_channel(c)
+        c["draft_variant"] = variant
+        # Follow-up drafts, generated at the same time as Touch #1 so the
+        # sequence exists before anything sends.
+        t2, _ = build_followup(c, 2, channel=c["draft_channel"], lang=lang)
+        t3, _ = build_followup(c, 3, channel=c["draft_channel"], lang=lang)
+        c["draft_touch2"] = t2
+        c["draft_touch3"] = t3
+        c["draft_touch2_words"] = len(t2.split())
+        c["draft_touch3_words"] = len(t3.split())
         rows.append(c)
     json.dump({"city": data.get("city"), "count": len(rows), "rows": rows},
               open(args.out, "w"), ensure_ascii=False, indent=1)
-    print(f"drafted {len(rows)} ({bad} with problems) -> {args.out}")
+    print(f"drafted {len(rows)} ({bad} with problems, {skipped_chatbot} skipped: already has an AI chatbot) -> {args.out}")
     import collections
     print("langs:", collections.Counter(r["draft_lang"] for r in rows))
     print("channels:", collections.Counter(r["draft_channel"] for r in rows))
+    print("variants:", collections.Counter(r["draft_variant"] for r in rows))
     print("word counts: max", max(r["draft_words"] for r in rows), "min", min(r["draft_words"] for r in rows))
 
 if __name__ == "__main__":
