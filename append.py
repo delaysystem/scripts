@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Tier B append: dedupe draft rows against the CRM, build 33-col rows, append, verify.
+
+Dedupe keys: normalized company name + city, website host, phone digits.
+Rows are Tier B: V says "Automated check only", never "Verified". WhatsApp numbers are
+unconfirmed until a live check; Z says so.
+AE chance uses the sheet formula (Border Clinic branch = 7 for this cohort).
+
+Usage: python3 append.py --in drafts.json --crm crm-existing.json --out appended.json
+  crm-existing.json: {"names": [...], "websites": [...], "phones": [...]} (normalized sets)
+"""
+import argparse, json, re, subprocess, sys
+
+SHEET = "1sUu_1yjpzI-uLkxX_FPbEU8doZZ4aGNP5bFfSOVjGlI"
+CLI = "/opt/hatch/bin/hatch_gws_cli"
+
+def first_free_row():
+    """Find the first empty sheet row by reading column A (ranks)."""
+    r = subprocess.run([CLI, "sheets", "spreadsheets", "values", "get",
+                        "--params", json.dumps({"spreadsheetId": SHEET, "range": "Leads CRM!A:A"})],
+                       capture_output=True, text=True)
+    vals = json.loads(r.stdout).get("values", [])
+    last = 0
+    for i, v in enumerate(vals, start=1):
+        if v and str(v[0]).strip():
+            last = i
+    return last + 1
+
+FIRST_ROW = None  # set in main() from first_free_row()
+
+INDUSTRY = {
+    "dental": "Dental Clinic", "medspa": "MedSpa / Aesthetic", "veterinary": "Veterinary Clinic",
+    "auto": "Auto Repair", "salon": "Hair Salon / Beauty", "restaurant": "Restaurant",
+    "clinic": "Medical Clinic", "home": "Home Services", "legal": "Legal Services",
+    "fitness": "Fitness / Gym",
+}
+PLATFORM = "Sharjah WhatsApp (Google Maps Ultra-Marathon)"
+AD = "ultra-marathon v1 - tier B Sharjah (2026-12-02)"
+DISC = "2026-12-02"
+FU = "2026-12-05"
+
+AE_FORMULA = ('=MIN(9,5; IFS(REGEXMATCH(D{ROW}&" "&F{ROW}; "(?i)Vibe-Coded"); 8,5; '
+    'REGEXMATCH(D{ROW}&" "&F{ROW}; "(?i)Urgent Fix|Post-BFCM"); 8; '
+    'OR(REGEXMATCH(F{ROW}&""; "(?i)Flowremote|FreelanceRadar|Three.js"); '
+    'REGEXMATCH(D{ROW}&" "&F{ROW}; "(?i)Bounty|make.fun"); '
+    'AND(REGEXMATCH(D{ROW}&" "&F{ROW}; "(?i)Webflow|Framer"); '
+    'NOT(REGEXMATCH(D{ROW}&" "&F{ROW}; "(?i)Creative Full-Time")))); 7,5; '
+    'OR(REGEXMATCH(F{ROW}&""; "(?i)Border Clinic|San Diego|Sharjah|Reddit"); '
+    'REGEXMATCH(D{ROW}&" "&F{ROW}; "(?i)Creative Full-Time")); 7; '
+    'OR(REGEXMATCH(F{ROW}&""; "(?i)Q4 Funded|HN|Hacker News"); '
+    'REGEXMATCH(D{ROW}&" "&F{ROW}; "(?i)Shopify|Awwwards|WebGL|3D|Motion")); 6,5; '
+    'REGEXMATCH(D{ROW}&" "&F{ROW}; "(?i)Agency|Studio|Clutch|DesignRush|GoodFirms|Sortlist|Branding"); 5,5; '
+    'REGEXMATCH(F{ROW}&""; "(?i)Remotive|Wellfound|Torre|We Work Remotely|Himalayas|Remote OK|YC Work|Working Nomads"); 4; '
+    'AND(REGEXMATCH(D{ROW}&""; "(?i)Dental|Dentist|Implant|Med Spa|MedSpa|Aesthet|Plastic|Surgery|Skin|Law|CPA|Roof|HVAC|Plumb|Ceramic|PPF|Detail"); '
+    'OR(NOT(REGEXMATCH(E{ROW}&""; "(?i)Mexico|Spain|Colombia|Chile|Argentina|Peru|Costa Rica|Mexicali|Guadalajara|Monterrey|Puebla|CDMX|Madrid|Barcelona|Bogot|Santiago|Lima|Tijuana")); '
+    'REGEXMATCH(E{ROW}&""; "(?i)Algodones"))); 5,5; '
+    'REGEXMATCH(D{ROW}&""; "(?i)Dental|Dentist|Implant|Med Spa|MedSpa|Aesthet|Plastic|Surgery|Skin|Law|CPA|Roof|HVAC|Plumb|Ceramic|PPF|Detail"); 4; '
+    'TRUE; 2) + IF(N(O{ROW})>=90; 0,5; 0))')
+
+def norm_name(s):
+    s = (s or "").lower()
+    s = re.sub(r"[^a-z0-9 ]", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    for w in ["the", "de", "la", "el", "los", "las", "clinic", "clinica", "dental", "spa"]:
+        s = re.sub(rf"\b{w}\b", "", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+def norm_host(url):
+    m = re.search(r"https?://([^/]+)", (url or "").lower())
+    if not m:
+        return ""
+    h = m.group(1)
+    return h[4:] if h.startswith("www.") else h
+
+def norm_phone(p):
+    d = re.sub(r"\D", "", p or "")
+    return d[-10:] if len(d) >= 10 else d
+
+def build_row(r, sheet_row):
+    site = r.get("site", {}) or {}
+    vertical = r.get("vertical", "clinic")
+    gaps = r.get("gaps", [])
+    rating = r.get("rating")
+    reviews = r.get("reviews")
+    rating_txt = f"{rating}* / {reviews} reviews" if rating and reviews else "rating not listed"
+    fetch = site.get("fetch", "none")
+    need_map = {
+        "ai_agent_gap": "No AI agent; the business has no AI assistant answering questions, cancelling in natural language, or sending reminders",
+        "no_website": "No website and no AI agent; clients write by phone/WhatsApp and the business has no AI assistant",
+        "broken_site": "Website broken or placeholder; no AI agent",
+        "thin_site": "Website thin/outdated; no AI agent",
+        "no_english_us": "Site Spanish-only; no AI agent answering in English for US clients",
+    }
+    need = "; ".join(need_map[g] for g in gaps if g in need_map) or "No AI agent; messages go unanswered after hours"
+    evidence = (f"Automated Tier B check Dec 2, 2026: {rating_txt}. Website {r.get('website') or 'none'} "
+                f"(fetch: {fetch}). Strong booking calendar: {'yes' if site.get('strong_booking') else 'no'}. "
+                f"AI chat widget: {'yes' if site.get('has_chat') else 'no'}. "
+                f"WhatsApp link on site: {'yes' if site.get('has_whatsapp') else 'no'}. "
+                f"Public email: {', '.join(site.get('emails', [])) or 'none found'}.")
+    if site.get("stale_year"):
+        evidence += f" Latest copyright year found: {site['stale_year']}."
+    phone = r.get("phone", "")
+    emails = site.get("emails", [])
+    social = ", ".join(site.get("social", []))
+    website = r.get("website") or r.get("maps_url") or ""
+    score = min(95, int(r.get("score", 0)))
+    priority = "High" if score >= 80 else ("Medium" if score >= 65 else "Low")
+    channel = "WhatsApp" if phone else ("Email" if emails else "WhatsApp")
+    notes = (f"Tier B (ultra-marathon pilot): gap found by scripted website check Dec 2, 2026, "
+             f"not a live browser visit. WhatsApp number unconfirmed; verify live before sending. "
+             f"Fetch: {fetch}. English ratio: {site.get('english_ratio')}.")
+    alt = f"WhatsApp {phone}" if phone else ""
+    all_alt = "; ".join(x for x in [f"Phone {phone}" if phone else "",
+                                     f"Email {emails[0]}" if emails else "",
+                                     f"Social: {social}" if social else ""] if x)
+    return [str(sheet_row + 10), r.get("name_clean") or r.get("name", ""), website, INDUSTRY.get(vertical, vertical),
+            "Sharjah, UAE", PLATFORM, "", "", emails[0] if emails else "", "",
+            need, evidence,
+            "24/7 AI agent on WhatsApp (answers questions, cancels, reminds, books)",
+            "$2,000", str(score), priority, r.get("draft", ""),
+            ", ".join(x for x in [website, r.get("maps_url", "")] if x),
+            DISC, "Not Contacted", FU, "Automated check only", "Automated check",
+            "Automated check", "Automated check", notes, DISC, alt, all_alt, AD,
+            AE_FORMULA.replace("{ROW}", str(sheet_row)), DISC, channel]
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--in", dest="inp", required=True)
+    ap.add_argument("--crm", required=True)
+    ap.add_argument("--out", required=True)
+    args = ap.parse_args()
+    data = json.load(open(args.inp))
+    crm = json.load(open(args.crm))
+    FIRST_ROW = first_free_row()
+    print(f"first free sheet row: {FIRST_ROW}")
+    names = set(crm.get("names", []))
+    hosts = set(crm.get("websites", []))
+    phones = set(crm.get("phones", []))
+    rows, skipped = [], []
+    # Intra-batch dedupe: the CRM check above only catches businesses already in
+    # the sheet. Two candidates in the SAME run can share a phone or a website
+    # (Sharjah audit, Dec 2, 2026: "Sharjah Orthodontist" and "Dr. Srinivasa R
+    # Bogavilli" shared a phone; "Imanco" and "Imanco Trading" shared a website),
+    # and both would be appended. Track what this batch already kept.
+    # A shared platform host (facebook.com, instagram.com) is NOT a duplicate:
+    # different businesses on the same platform have different pages, so platform
+    # hosts are excluded from the website dedupe (San Diego audit, Dec 2, 2026).
+    PLATFORM_HOSTS = {"facebook.com", "instagram.com", "linkedin.com", "x.com",
+                      "twitter.com", "youtube.com", "tiktok.com", "yelp.com"}
+    batch_phones, batch_hosts = set(), set()
+    for r in data["rows"]:
+        key_name = norm_name(r.get("name", ""))
+        host = norm_host(r.get("website", ""))
+        ph = norm_phone(r.get("phone", ""))
+        if key_name and key_name in names:
+            skipped.append((r.get("name"), "name in CRM")); continue
+        if host and host in hosts and host not in PLATFORM_HOSTS:
+            skipped.append((r.get("name"), "website in CRM")); continue
+        if ph and ph in phones:
+            skipped.append((r.get("name"), "phone in CRM")); continue
+        if ph and ph in batch_phones:
+            skipped.append((r.get("name"), "phone already in this batch")); continue
+        if host and host in batch_hosts and host not in PLATFORM_HOSTS:
+            skipped.append((r.get("name"), "website already in this batch")); continue
+        if not r.get("phone") and not (r.get("site", {}).get("emails")):
+            skipped.append((r.get("name"), "no contact path")); continue
+        if ph:
+            batch_phones.add(ph)
+        if host and host not in PLATFORM_HOSTS:
+            batch_hosts.add(host)
+        rows.append(r)
+    print(f"dedupe: {len(data['rows'])} -> {len(rows)} kept, {len(skipped)} skipped")
+    for name, why in skipped[:20]:
+        print(f"  skip: {name} ({why})")
+    sheet_rows = []
+    for i, r in enumerate(rows):
+        sheet_rows.append(build_row(r, FIRST_ROW + i))
+    body = {"values": sheet_rows}
+    CHUNK = 25
+    for start in range(0, len(sheet_rows), CHUNK):
+        chunk = sheet_rows[start:start + CHUNK]
+        cmd = [CLI, "sheets", "spreadsheets", "values", "append",
+               "--params", json.dumps({"spreadsheetId": SHEET, "range": "Leads CRM!A:AG",
+                                       "valueInputOption": "USER_ENTERED"}),
+               "--json", json.dumps({"values": chunk})]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        print(f"append chunk {start}-{start + len(chunk) - 1} rc=", res.returncode)
+        print(res.stdout[:400])
+        print(res.stderr[:300])
+        if res.returncode != 0:
+            print("APPEND FAILED at chunk", start, "rows not fully written"); sys.exit(1)
+    # read-back verification
+    last = FIRST_ROW + len(sheet_rows) - 1
+    cmd2 = [CLI, "sheets", "spreadsheets", "values", "get",
+            "--params", json.dumps({"spreadsheetId": SHEET,
+                                    "range": f"Leads CRM!A{FIRST_ROW}:B{last}"})]
+    res2 = subprocess.run(cmd2, capture_output=True, text=True)
+    d2 = json.loads(res2.stdout)
+    got = d2.get("values", [])
+    print(f"read-back: {len(got)} rows in A{FIRST_ROW}:B{last} (expected {len(sheet_rows)})")
+    assert len(got) == len(sheet_rows), "row count mismatch after append"
+    json.dump({"first_row": FIRST_ROW, "last_row": last, "count": len(sheet_rows),
+               "skipped": skipped, "ranks": [FIRST_ROW + i + 10 for i in range(len(sheet_rows))]},
+              open(args.out, "w"), indent=1)
+    print(f"appended rows {FIRST_ROW}-{last} (ranks {FIRST_ROW+10}-{last+10}) -> {args.out}")
+
+if __name__ == "__main__":
+    main()
