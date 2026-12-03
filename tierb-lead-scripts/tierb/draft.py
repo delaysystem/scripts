@@ -181,7 +181,9 @@ def clean_name(name):
     while words and words[-1].lower() in ("de", "la", "el", "en", "y", "a", "del", "los", "las", "&", "and"):
         words = words[:-1]
     # Strip a trailing dangling punctuation mark left by the cap ("(", "-", ",", ".").
-    while words and words[-1] in ("(", ")", "-", ",", ".", "–", "—"):
+    # A cut can also leave a word like "(Main" (an opening paren attached to the
+    # next word); that fragment is dropped too.
+    while words and (words[-1] in ("(", ")", "-", ",", ".", "–", "—") or words[-1].startswith("(")):
         words = words[:-1]
     return " ".join(words) or name
 
