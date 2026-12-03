@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Tier B harvest, channel A: bulk place discovery via local-search (scriptable,
+no Google Maps API quota).
+
+This is ONE of several harvest channels (see ultra-marathon-mode.md, Sources).
+The other channels are browser Google Maps (maps_browser_brief.md, scroll-and-
+capture in a real browser), the Places connector, and Google web search. All
+channels write the same shared candidate format; merge_harvest.py combines them
+into one list for gapcheck.py.
+
+Usage:
+  python3 harvest.py --city Tijuana --location "Tijuana, Baja California, Mexico" --out candidates.json
+
+One local-search call per vertical (up to 6 query variants each). Dedupes by
+place_id, keeps only results in the target city/country, and saves raw candidates.
+Reusable for any city: pass --city/--location and edit VERTICALS if needed.
+"""
+import argparse, json, subprocess, sys
+
+VERTICALS = {
+    "dental": ["dentists in {city}", "dentistas en {city}", "dental clinic {city}", "orthodontist {city}"],
+    "medspa": ["med spa {city}", "medical spa {city}", "clinica estetica {city}", "aesthetic clinic {city}"],
+    "veterinary": ["veterinarians in {city}", "veterinarias en {city}", "veterinary clinic {city}"],
+    "auto": ["auto repair {city}", "taller mecanico {city}", "car detailing {city}", "auto body shop {city}"],
+    "salon": ["hair salon {city}", "salon de belleza {city}", "barber shop {city}", "nail salon {city}"],
+    "restaurant": ["restaurants in {city}", "restaurantes en {city}", "cafe {city}"],
+    "clinic": ["medical clinic {city}", "clinica medica {city}", "physiotherapy {city}", "fisioterapia {city}", "chiropractor {city}"],
+    "home": ["roofing {city}", "plumbing {city}", "plomero {city}", "hvac {city}", "electrician {city}"],
+    "legal": ["immigration lawyer {city}", "abogado {city}", "notario {city}", "law firm {city}"],
+    "fitness": ["gym {city}", "gimnasio {city}", "yoga studio {city}", "pilates {city}"],
+}
+
+# Non-SMBs that slip in from broad place queries and must be dropped before the
+# gap check. Added Dec 2, 2026 after Holiday Inn, Ibis, Cinepolis, a monument,
+# and a customs office reached the Tijuana pilot. Matches name or description.
+BLOCKLIST = [
+    "holiday inn", "ibis", "marriott", "hilton", "hyatt", "best western",
+    "hampton", "motel 6", "super 8", "days inn", "ramada", "comfort inn",
+    "quality inn", "la quinta", "doubletree", "sheraton", "westin",
+    "courtyard", "fairfield", "residence inn", "aloft", "embassy suites",
+    "red roof", "travelodge", "econo lodge", "howard johnson", "clarion",
+    "sleep inn", "candlewood", "staybridge", "crowne plaza",
+    "intercontinental", "kimpton", "indigo",
+    "cinepolis", "cinemex", "cineplex", "cineworld", "amc theatres",
+    "regal cinemas", "cinemark",
+    "monument", "monumento", "tourist attraction",
+    "customs", "aduana", "garita", "consulate", "consulado", "embassy",
+    "embajada", "municipal", "ayuntamiento", "government", "gobierno",
+]
+
+def is_blocked(name, description):
+    hay = f"{name} {description}".lower()
+    return any(b in hay for b in BLOCKLIST)
+
+def run_search(queries, location):
+    cmd = ["/opt/hatch/bin/local-search", "--location", location, "--search-type", "discovery"]
+    for q in queries[:6]:
+        cmd += ["--query", q]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    if r.returncode != 0:
+        print(f"  local-search failed rc={r.returncode}: {r.stderr[:300]}", file=sys.stderr)
+        return []
+    try:
+        d = json.loads(r.stdout)
+    except json.JSONDecodeError:
+        print("  local-search returned non-JSON", file=sys.stderr)
+        return []
+    return d.get("results", [])
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--city", required=True)
+    ap.add_argument("--location", required=True, help="e.g. 'Tijuana, Baja California, Mexico'")
+    ap.add_argument("--country", default="MX")
+    ap.add_argument("--out", required=True)
+    args = ap.parse_args()
+
+    seen = {}
+    per_vertical = {}
+    for vertical, templates in VERTICALS.items():
+        queries = [t.format(city=args.city) for t in templates]
+        print(f"[{vertical}] queries: {queries}")
+        results = run_search(queries, args.location)
+        print(f"[{vertical}] returned {len(results)} places")
+        kept = 0
+        for res in results:
+            pid = str(res.get("place_id", ""))
+            if not pid or pid in seen:
+                continue
+            addr = res.get("address", {}) or {}
+            if (addr.get("country", "") or "").upper() != args.country.upper():
+                continue
+            loc = (addr.get("locality", "") or "")
+            if args.city.lower() not in loc.lower() and loc:
+                continue
+            if is_blocked(res.get("name", ""), res.get("description", "")):
+                continue
+            seen[pid] = {
+                "place_id": pid,
+                "vertical": vertical,
+                "name": res.get("name", ""),
+                "address": addr,
+                "phone": res.get("phone_number", ""),
+                "website": res.get("website", ""),
+                "description": res.get("description", ""),
+                "latitude": res.get("latitude"),
+                "longitude": res.get("longitude"),
+                "maps_url": (res.get("links") or [{}])[0].get("url", "") if res.get("links") else "",
+            }
+            kept += 1
+        per_vertical[vertical] = kept
+        print(f"[{vertical}] kept {kept} new")
+    out = {"city": args.city, "location": args.location,
+           "per_vertical": per_vertical, "candidates": list(seen.values())}
+    json.dump(out, open(args.out, "w"), ensure_ascii=False, indent=1)
+    print(f"TOTAL unique candidates: {len(seen)} -> {args.out}")
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Tier B drafts: AI-agent pitch only, built from clear templates with the lead's own gap.
+
+TEMPLATE (Joe, Dec 2, 2026): every draft has exactly five parts, in this order.
+The problem is always "no AI agent", never "nobody answers" (that mixes the human
+staff with the AI agent and confuses the reader). The offer always connects Maximo
+to the agent with "I build you" (Yo le construyo), never a bare "an agent exists".
+  1. Greeting: "Hola equipo de {name}," / "Hi team at {name},"
+  2. Problem: the business has no AI assistant.
+       has booking: "su sitio agenda {noun}s, pero no tienen un asistente de IA."
+       needs agent: "no tienen un asistente de IA en su WhatsApp."
+       no website: same as needs agent.
+  3. Identity + Offer: Maximo builds the agent, and what it does.
+       "Soy Maximo, ingeniero en Mexicali, y le construyo un asistente de IA que
+       atiende las 24 horas, responde preguntas, cancela en lenguaje natural,
+       manda recordatorios y deja {result} al momento."
+  4. CTA: "¿Le mando un clip de 45 segundos donde ve el asistente agendando una
+     {noun}?" / "Want me to send a 45-second clip of the assistant booking a {noun}?"
+  5. Sign-off: "Maximo"
+
+Rules baked in (Doc v6 + Dec 2 additions): pitch the AI agent, never a website fix;
+100% AI agent (Joe, Dec 2): "no booking" is not a gap and never appears in a draft.
+Spanish drafts in polite usted form; no flattery, no stat numbers, no leftover
+lines, no links, no 'verified', no placeholders, no staff names; clear CTA that
+names what the clip shows; DMs under 65 words; sign-off Maximo.
+
+Gap sentences are vertical-aware (cita / mesa / visita). Language: English when the
+site is mostly English or US-facing, Spanish otherwise (Tijuana default).
+
+Usage: python3 draft.py --in scored.json --out drafts.json
+"""
+import argparse, json, re
+
+# booking noun per vertical: (spanish noun, english noun, spanish result, english result)
+NOUNS = {
+    "dental": ("cita", "visit", "la cita agendada", "the visit booked"),
+    "medspa": ("cita", "visit", "la cita agendada", "the visit booked"),
+    "veterinary": ("cita", "visit", "la cita agendada", "the visit booked"),
+    "auto": ("cita", "appointment", "la cita agendada", "the appointment booked"),
+    "salon": ("cita", "appointment", "la cita agendada", "the appointment booked"),
+    "restaurant": ("mesa", "table", "la mesa reservada", "the table reserved"),
+    "clinic": ("cita", "visit", "la cita agendada", "the visit booked"),
+    "home": ("visita", "visit", "la visita agendada", "the visit booked"),
+    "legal": ("cita", "consultation", "la cita agendada", "the consultation booked"),
+    "fitness": ("cita", "session", "la cita agendada", "the session booked"),
+}
+
+# Problem line per lead. The problem is always "no AI agent", never "nobody
+# answers": the human staff not answering is not the point, the missing AI agent
+# is. Two variants, chosen by whether the site already has online booking
+# (has_booking from gapcheck.py):
+#   has booking: name the booking they have, then state they have no AI agent.
+#   needs agent: state they have no AI assistant on WhatsApp.
+PROBLEM_ES = {
+    "has_booking": "su sitio agenda {noun}s, pero no tienen un asistente de IA.",
+    "needs_agent": "no tienen un asistente de IA en su WhatsApp.",
+    "no_website": "no tienen un asistente de IA en su WhatsApp.",
+}
+PROBLEM_EN = {
+    "has_booking": "your site books {noun}s, but you don't have an AI assistant.",
+    "needs_agent": "you don't have an AI assistant on your WhatsApp.",
+    "no_website": "you don't have an AI assistant on your WhatsApp.",
+}
+
+# Offer line. Always "I build you" (Yo le construyo): Maximo is the builder, the
+# agent does not just exist. Lists what the agent does: answers 24 hours, answers
+# questions, cancels in natural language, sends reminders, books.
+OFFER_ES = ("Soy Maximo, ingeniero en Mexicali, y le construyo un asistente de IA que "
+            "atiende las 24 horas, responde preguntas, cancela en lenguaje natural, "
+            "manda recordatorios y deja {result} al momento.")
+OFFER_EN = ("I am Maximo, an engineer in Mexicali, and I build you an AI assistant that "
+            "works 24/7, answers questions, cancels in natural language, sends "
+            "reminders, and leaves {result} on the spot.")
+
+def pick_gap(c):
+    """Problem variant: has_booking when the site already books, needs_agent otherwise.
+    A missing website uses the needs_agent problem (no AI assistant on WhatsApp).
+    Returns the variant key, which is also recorded as draft_gap."""
+    if not c.get("website"):
+        return "no_website"
+    if c.get("has_booking"):
+        return "has_booking"
+    return "needs_agent"
+
+def clean_name(name):
+    """Maps names are sometimes keyword-stuffed ('Dentista en Tijuana Dentista: ... midentistatj.com ...'
+    or 'DentarteTj | Dentista en Tijuana'). Keep the part before the first colon, pipe, or URL,
+    at most 4 words, and never end on a dangling preposition."""
+    n = (name or "")
+    for sep in [":", "|", "http"]:
+        n = n.split(sep)[0]
+    n = n.strip()
+    words = n.split()
+    if len(words) > 4:
+        words = words[:4]
+    while words and words[-1].lower() in ("de", "la", "el", "en", "y", "a", "del", "los", "las"):
+        words = words[:-1]
+    return " ".join(words) or name
+
+def build(c):
+    vertical = c.get("vertical", "clinic")
+    noun_es, noun_en, result_es, result_en = NOUNS.get(vertical, NOUNS["clinic"])
+    gap_key = pick_gap(c)
+    site = c.get("site", {}) or {}
+    english = (site.get("english_ratio") or 0) >= 0.5
+    name = clean_name(c.get("name", "").strip())
+    def render(nm):
+        if english:
+            return (f"Hi team at {nm}, {PROBLEM_EN[gap_key].format(noun=noun_en)} "
+                    f"{OFFER_EN.format(result=result_en)} "
+                    f"Want me to send a 45-second clip of the assistant booking a {noun_en}? Maximo")
+        return (f"Hola equipo de {nm}, {PROBLEM_ES[gap_key].format(noun=noun_es)} "
+                f"{OFFER_ES.format(result=result_es)} "
+                f"¿Le mando un clip de 45 segundos donde ve el asistente agendando una {noun_es}? Maximo")
+    draft = render(name)
+    # Hard guard: never ship a draft at 65+ words. Shorten the name, then drop "equipo de".
+    while len(draft.split()) >= 65 and len(name.split()) > 1:
+        name = " ".join(name.split()[:-1])
+        draft = render(name)
+    if len(draft.split()) >= 65:
+        draft = draft.replace("Hola equipo de ", "Hola ").replace("Hi team at ", "Hi ")
+    c["name_clean"] = name
+    return draft, ("en" if english else "es"), gap_key
+
+def check(draft):
+    problems = []
+    words = draft.split()
+    if len(words) >= 65:
+        problems.append(f"too long: {len(words)} words")
+    if re.search(r"\b(Te|Tu|tú|tu)\b", draft) and "usted" not in draft.lower():
+        # 'tu'/'Te' is informal; usted drafts must not use it
+        if re.search(r"\bTe\b|\btu\b|\btú\b", draft):
+            problems.append("informal tu/Te found")
+    for bad in ["verified", "verificado", "http", "Subject:", "[", "]"]:
+        if bad in draft:
+            problems.append(f"contains {bad!r}")
+    if "clip de 45 segundos donde" not in draft and "45-second clip of" not in draft:
+        problems.append("CTA does not name what the clip shows")
+    return problems
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--in", dest="inp", required=True)
+    ap.add_argument("--out", required=True)
+    args = ap.parse_args()
+    data = json.load(open(args.inp))
+    rows = []
+    bad = 0
+    for c in data["top"]:
+        draft, lang, gap_key = build(c)
+        problems = check(draft)
+        if problems:
+            bad += 1
+            print(f"  PROBLEM {c['name']}: {problems}")
+        c["draft"] = draft
+        c["draft_lang"] = lang
+        c["draft_gap"] = gap_key
+        c["draft_words"] = len(draft.split())
+        rows.append(c)
+    json.dump({"city": data.get("city"), "count": len(rows), "rows": rows},
+              open(args.out, "w"), ensure_ascii=False, indent=1)
+    print(f"drafted {len(rows)} ({bad} with problems) -> {args.out}")
+    import collections
+    print("langs:", collections.Counter(r["draft_lang"] for r in rows))
+    print("word counts: max", max(r["draft_words"] for r in rows), "min", min(r["draft_words"] for r in rows))
+
+if __name__ == "__main__":
+    main()
