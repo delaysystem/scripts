@@ -4,17 +4,21 @@
 TEMPLATE (Joe, Dec 2, 2026): every draft has exactly five parts, in this order.
 The problem is always "no AI agent", never "nobody answers" (that mixes the human
 staff with the AI agent and confuses the reader). The offer always connects Maximo
-to the agent with "I build you" (Yo le construyo), never a bare "an agent exists".
+to the agent with "I build you" (Yo le construyo / Le construyo), never a bare
+"an agent exists". The offer names the GENERAL questions the agent answers
+(hours, menu, location, directions for restaurants; hours, location, services,
+prices for other verticals), so the reader does not think the agent is only for
+reservations or bookings: it is general.
   1. Greeting: "Hola equipo de {name}," / "Hi team at {name},"
   2. Problem: the business has no AI assistant.
-       has booking: "su sitio agenda {noun}s, pero no tienen un asistente de IA."
-       needs agent: "no tienen un asistente de IA en su WhatsApp."
+       has booking: "su sitio agenda {noun}s, pero no tienen asistente de IA."
+       needs agent: "no tienen asistente de IA en su WhatsApp."
        no website: same as needs agent.
   3. Identity + Offer: Maximo builds the agent, and what it does.
-       "Soy Maximo, ingeniero en Mexicali, y le construyo un asistente de IA que
-       atiende las 24 horas, responde preguntas, cancela en lenguaje natural,
-       manda recordatorios y deja {result} al momento."
-  4. CTA: "¿Le mando un clip de 45 segundos donde ve el asistente agendando una
+       "Soy Maximo, ingeniero en Mexicali. Le construyo un asistente de IA que
+       atiende 24 horas, responde sobre {questions}, cancela en lenguaje natural,
+       manda recordatorios y agenda {object} al momento."
+  4. CTA: "¿Le mando un clip de 45 segundos donde el asistente agenda una
      {noun}?" / "Want me to send a 45-second clip of the assistant booking a {noun}?"
   5. Sign-off: "Maximo"
 
@@ -52,9 +56,9 @@ NOUNS = {
 #   has booking: name the booking they have, then state they have no AI agent.
 #   needs agent: state they have no AI assistant on WhatsApp.
 PROBLEM_ES = {
-    "has_booking": "su sitio agenda {noun}s, pero no tienen un asistente de IA.",
-    "needs_agent": "no tienen un asistente de IA en su WhatsApp.",
-    "no_website": "no tienen un asistente de IA en su WhatsApp.",
+    "has_booking": "su sitio agenda {noun}s, pero no tienen asistente de IA.",
+    "needs_agent": "no tienen asistente de IA en su WhatsApp.",
+    "no_website": "no tienen asistente de IA en su WhatsApp.",
 }
 PROBLEM_EN = {
     "has_booking": "your site books {noun}s, but you don't have an AI assistant.",
@@ -62,15 +66,29 @@ PROBLEM_EN = {
     "no_website": "you don't have an AI assistant on your WhatsApp.",
 }
 
-# Offer line. Always "I build you" (Yo le construyo): Maximo is the builder, the
+# General questions the agent answers, per vertical. Named in the offer so the
+# reader does not think the agent is only for reservations or bookings: it is
+# general (Joe, Dec 2). Restaurants get hours, menu, location, directions;
+# every other vertical gets hours, location, services, prices.
+QUESTIONS_ES = {
+    "restaurant": "horarios, menú, ubicación y cómo llegar",
+}
+QUESTIONS_EN = {
+    "restaurant": "hours, menu, location, directions",
+}
+DEFAULT_QUESTIONS_ES = "horarios, ubicación, servicios y precios"
+DEFAULT_QUESTIONS_EN = "hours, location, services, prices"
+
+# Offer line. Always "I build you" (Le construyo): Maximo is the builder, the
 # agent does not just exist. Lists what the agent does: answers 24 hours, answers
-# questions, cancels in natural language, sends reminders, books.
-OFFER_ES = ("Soy Maximo, ingeniero en Mexicali, y le construyo un asistente de IA que "
-            "atiende las 24 horas, responde preguntas, cancela en lenguaje natural, "
-            "manda recordatorios y deja {result} al momento.")
-OFFER_EN = ("I am Maximo, an engineer in Mexicali, and I build you an AI assistant that "
-            "works 24/7, answers questions, cancels in natural language, sends "
-            "reminders, and leaves {result} on the spot.")
+# the general questions, cancels in natural language, sends reminders, books.
+# English drops the "and" before the last list item to stay under 65 words.
+OFFER_ES = ("Soy Maximo, ingeniero en Mexicali. Le construyo un asistente de IA que "
+            "atiende 24 horas, responde sobre {questions}, cancela en lenguaje natural, "
+            "manda recordatorios y agenda {object} al momento.")
+OFFER_EN = ("I am Maximo, an engineer in Mexicali. I build you an AI assistant that "
+            "works 24/7, answers {questions}, cancels in natural language, sends "
+            "reminders, books {object} on the spot.")
 
 def pick_gap(c):
     """Problem variant: has_booking when the site already books, needs_agent otherwise.
@@ -100,6 +118,10 @@ def clean_name(name):
 def build(c):
     vertical = c.get("vertical", "clinic")
     noun_es, noun_en, result_es, result_en = NOUNS.get(vertical, NOUNS["clinic"])
+    questions_es = QUESTIONS_ES.get(vertical, DEFAULT_QUESTIONS_ES)
+    questions_en = QUESTIONS_EN.get(vertical, DEFAULT_QUESTIONS_EN)
+    obj_es = "la " + noun_es
+    obj_en = "the " + noun_en
     gap_key = pick_gap(c)
     site = c.get("site", {}) or {}
     english = (site.get("english_ratio") or 0) >= 0.5
@@ -107,11 +129,11 @@ def build(c):
     def render(nm):
         if english:
             return (f"Hi team at {nm}, {PROBLEM_EN[gap_key].format(noun=noun_en)} "
-                    f"{OFFER_EN.format(result=result_en)} "
+                    f"{OFFER_EN.format(questions=questions_en, object=obj_en)} "
                     f"Want me to send a 45-second clip of the assistant booking a {noun_en}? Maximo")
         return (f"Hola equipo de {nm}, {PROBLEM_ES[gap_key].format(noun=noun_es)} "
-                f"{OFFER_ES.format(result=result_es)} "
-                f"¿Le mando un clip de 45 segundos donde ve el asistente agendando una {noun_es}? Maximo")
+                f"{OFFER_ES.format(questions=questions_es, object=obj_es)} "
+                f"¿Le mando un clip de 45 segundos donde el asistente agenda una {noun_es}? Maximo")
     draft = render(name)
     # Hard guard: never ship a draft at 65+ words. Shorten the name, then drop "equipo de".
     while len(draft.split()) >= 65 and len(name.split()) > 1:

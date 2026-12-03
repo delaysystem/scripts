@@ -57,7 +57,11 @@ natural language, sends reminders, books). 200 leads per city, 100 cities,
   live-chat widget is not an AI agent.
 - The draft problem is always "no AI agent", never "nobody answers" (that mixes
   the human staff with the AI agent). The offer always connects Maximo to the
-  agent with "I build you" (Yo le construyo), never a bare "an agent exists".
+  agent with "I build you" (Le construyo), never a bare "an agent exists".
+  The offer names the general questions the agent answers, so the reader does
+  not think the agent is only for reservations or bookings: it is general.
+  Restaurants get hours, menu, location, directions; every other vertical gets
+  hours, location, services, prices.
 - Tier B is a scripted check only, never presented as verified, never sent
   without a live browser check first. Tier A is the live-browser verification.
 - Promotion order is Low first, then Medium, then High. Only the Tier A live
