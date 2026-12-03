@@ -114,7 +114,7 @@ def clean_name(name):
         words = words[1:]
     if len(words) > 4:
         words = words[:4]
-    while words and words[-1].lower() in ("de", "la", "el", "en", "y", "a", "del", "los", "las"):
+    while words and words[-1].lower() in ("de", "la", "el", "en", "y", "a", "del", "los", "las", "&", "and"):
         words = words[:-1]
     return " ".join(words) or name
 
@@ -125,6 +125,8 @@ def build(c):
     questions_en = QUESTIONS_EN.get(vertical, DEFAULT_QUESTIONS_EN)
     obj_es = "la " + noun_es
     obj_en = "the " + noun_en
+    # English article for the CTA noun: "an appointment" (vowel), "a table" (consonant).
+    art_en = "an" if noun_en[:1].lower() in "aeiou" else "a"
     gap_key = pick_gap(c)
     site = c.get("site", {}) or {}
     # Language: use the site's English ratio when the site was read. When the
@@ -144,14 +146,21 @@ def build(c):
         if english:
             return (f"Hi team at {nm}, {PROBLEM_EN[gap_key].format(noun=noun_en)} "
                     f"{OFFER_EN.format(questions=questions_en, object=obj_en)} "
-                    f"Want me to send a 45-second clip of the assistant booking a {noun_en}? Maximo")
+                    f"Want me to send a 45-second clip of the assistant booking {art_en} {noun_en}? Maximo")
         return (f"Hola equipo de {nm}, {PROBLEM_ES[gap_key].format(noun=noun_es)} "
                 f"{OFFER_ES.format(questions=questions_es, object=obj_es)} "
                 f"¿Le mando un clip de 45 segundos donde el asistente agenda una {noun_es}? Maximo")
     draft = render(name)
     # Hard guard: never ship a draft at 65+ words. Shorten the name, then drop "equipo de".
+    # After trimming, strip a trailing "&"/"and"/preposition so the greeting never
+    # ends on a dangling word ("Downtown Nail &", "San Diego Periodontics &").
+    def trim_name(nm):
+        words = nm.split()
+        while words and words[-1].lower() in ("de", "la", "el", "en", "y", "a", "del", "los", "las", "&", "and"):
+            words = words[:-1]
+        return " ".join(words) or nm
     while len(draft.split()) >= 65 and len(name.split()) > 1:
-        name = " ".join(name.split()[:-1])
+        name = trim_name(" ".join(name.split()[:-1]))
         draft = render(name)
     if len(draft.split()) >= 65:
         draft = draft.replace("Hola equipo de ", "Hola ").replace("Hi team at ", "Hi ")
