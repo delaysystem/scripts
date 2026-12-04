@@ -149,6 +149,19 @@ def test_render_doc_is_ai_ready():
         assert "Low No Phone" in doc and "no phone number" in doc
 
 
+def test_render_doc_saves_results_as_it_goes():
+    with tempfile.TemporaryDirectory() as tmp:
+        slug = _synthetic_tierb(tmp)
+        leads, skipped = cvd.compile_leads(tmp, slug)
+        doc = cvd.render_doc(slug, "2026-12-03", leads, skipped)
+        # The doc tells the agent to write each batch to disk before the next.
+        assert "Save results to disk as you go" in doc
+        assert "verification-results/testcity-verification-results-2026-12-03.md" in doc
+        assert "BEFORE opening the first number of the" in doc
+        assert "never from scratch" in doc
+        assert "A batch is not done until its rows are in the file" in doc
+
+
 def test_no_medium_flag():
     with tempfile.TemporaryDirectory() as tmp:
         slug = _synthetic_tierb(tmp)
@@ -160,7 +173,8 @@ TESTS = [test_digits_and_urls, test_mexican_mobile_form,
          test_parse_z_level, test_batches,
          test_compile_leads_low_fallback_and_remove,
          test_compile_leads_promotion_preferred,
-         test_render_doc_is_ai_ready, test_no_medium_flag]
+         test_render_doc_is_ai_ready, test_render_doc_saves_results_as_it_goes,
+         test_no_medium_flag]
 
 if __name__ == "__main__":
     for t in TESTS:

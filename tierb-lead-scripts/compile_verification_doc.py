@@ -378,9 +378,28 @@ For each lead, in order:
 
 {batch_tables}
 
+## Save results to disk as you go (do not skip)
+
+A session can drop at any time: a tab closes, a connection is lost,
+the agent restarts. Results that live only in the chat are lost with
+it. So save each batch to disk the moment it finishes, before starting
+the next batch.
+
+- Results file: `~/workspace/ss-lead-search/ultra-marathon/tierb/verification-results/{city}-verification-results-{date}.md`
+- After finishing a batch, immediately append that batch's result
+  table to the results file (create the file with a one-line header on
+  the first batch). Do this BEFORE opening the first number of the
+  next batch. A batch is not done until its rows are in the file.
+- The file is the record. If the session drops, the run resumes from
+  the next unchecked batch in the file, never from scratch, and a
+  finished batch is never re-checked.
+- At the end, return the full report from the file (paste its contents
+  into the report below). The returned report and the file must agree.
+
 ## Report format (return this, exactly)
 
-Return one table with every lead, in batch order:
+Return one table with every lead, in batch order (taken from the
+results file above):
 
 | Row | Business | Phone | Result | Note |
 | --- | --- | --- | --- | --- |
@@ -409,9 +428,10 @@ untouched). Every write is verified by read-back before the next batch.
 
 ## Done when
 
-Every batch in this doc has a result row in the report, and no message
-was sent to anyone. If you stopped early, say exactly where, and which
-batch and lead is next.
+Every batch in this doc has a result row in the results file AND in
+the returned report, and no message was sent to anyone. If you stopped
+early, say exactly where, and which batch and lead is next. The next
+run resumes from the results file, not from scratch.
 """
 
 
