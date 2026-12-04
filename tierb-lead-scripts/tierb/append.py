@@ -16,6 +16,7 @@ Usage: python3 append.py --in drafts.json --crm crm-existing.json --out appended
   crm-existing.json: {"names": [...], "websites": [...], "phones": [...]} (normalized sets)
 """
 import argparse, json, re, subprocess, sys
+from datetime import date, timedelta
 
 SHEET = "1sUu_1yjpzI-uLkxX_FPbEU8doZZ4aGNP5bFfSOVjGlI"
 CLI = "/opt/hatch/bin/hatch_gws_cli"
@@ -41,9 +42,14 @@ INDUSTRY = {
     "fitness": "Fitness / Gym",
 }
 PLATFORM = "Sharjah WhatsApp (Google Maps Ultra-Marathon)"
-AD = "ultra-marathon v1 - tier B Sharjah (2026-12-02)"
-DISC = "2026-12-02"
-FU = "2026-12-05"
+# Run dates derive from --date (default: today). They were hardcoded to
+# Dec 2, 2026, so a Dec 3 run would have stamped the wrong discovery date,
+# follow-up date, and AD stamp on every row. Fixed Dec 3, 2026 (Abu Dhabi run).
+_TODAY = date.today()
+DISC = _TODAY.isoformat()
+FU = (_TODAY + timedelta(days=3)).isoformat()
+RUN_LABEL = _TODAY.strftime("%b %-d, %Y")
+AD = f"ultra-marathon v1 - tier B Sharjah ({DISC})"
 # City/location/channel, set from --city/--location/--channel in main().
 # Before Dec 2, 2026 these were hardcoded to Sharjah and had to be edited by
 # hand before each new city run (a source of errors across a multi-city run).
@@ -90,6 +96,18 @@ def norm_phone(p):
     d = re.sub(r"\D", "", p or "")
     return d[-10:] if len(d) >= 10 else d
 
+def set_run_date(run_date):
+    """Set DISC (discovery date), FU (follow-up, +3 days), AD stamp, and the
+    human-readable label from a YYYY-MM-DD run date. Used by main() (--date)
+    and by the unit test."""
+    global DISC, FU, AD, RUN_LABEL
+    d = date.fromisoformat(run_date)
+    DISC = d.isoformat()
+    FU = (d + timedelta(days=3)).isoformat()
+    RUN_LABEL = d.strftime("%b %-d, %Y")
+    AD = f"ultra-marathon v1 - tier B {CITY} ({DISC})"
+
+
 def build_row(r, sheet_row):
     site = r.get("site", {}) or {}
     vertical = r.get("vertical", "clinic")
@@ -106,7 +124,7 @@ def build_row(r, sheet_row):
         "no_english_us": "Site Spanish-only; no AI agent answering in English for US clients",
     }
     need = "; ".join(need_map[g] for g in gaps if g in need_map) or "No AI agent; messages go unanswered after hours"
-    evidence = (f"Automated Tier B check Dec 2, 2026: {rating_txt}. Website {r.get('website') or 'none'} "
+    evidence = (f"Automated Tier B check {RUN_LABEL}: {rating_txt}. Website {r.get('website') or 'none'} "
                 f"(fetch: {fetch}). Strong booking calendar: {'yes' if site.get('strong_booking') else 'no'}. "
                 f"AI chat widget: {'yes' if site.get('has_chat') else 'no'}. "
                 f"AI chatbot already on site: {'yes' if site.get('has_ai_chatbot') else 'no'}. "
@@ -134,7 +152,7 @@ def build_row(r, sheet_row):
     # on WhatsApp is unproven. Tier A must confirm a candidate number before
     # anything is sent to it.
     wa_status = r.get("whatsapp_status", "candidate" if phone else "none")
-    notes = (f"Tier B (ultra-marathon pilot): gap found by scripted website check Dec 2, 2026, "
+    notes = (f"Tier B (ultra-marathon pilot): gap found by scripted website check {RUN_LABEL}, "
              f"not a live browser visit. WhatsApp number {wa_status}; verify live before sending. "
              f"Fetch: {fetch}. English ratio: {site.get('english_ratio')}. "
              f"A/B variant: {r.get('draft_variant', 'A')}.")
@@ -165,6 +183,8 @@ def main():
                     help="location text for column E, e.g. 'Mexicali, Mexico'")
     ap.add_argument("--channel", choices=["whatsapp", "sms"], default="whatsapp",
                     help="outreach channel for this city (WhatsApp for MX/UAE, SMS for US)")
+    ap.add_argument("--date", default=date.today().isoformat(),
+                    help="run date YYYY-MM-DD; sets discovery date, follow-up (+3 days), AD stamp (default: today)")
     args = ap.parse_args()
     # Set the city-specific constants from the flags, so a multi-city run does
     # not need a hand edit of this file per city. Added Dec 2, 2026 for the
@@ -173,9 +193,9 @@ def main():
     CITY = args.city
     LOCATION = args.location
     CHANNEL = args.channel
+    set_run_date(args.date)
     chan_label = "WhatsApp" if CHANNEL == "whatsapp" else "SMS"
     PLATFORM = f"{CITY} {chan_label} (Google Maps Ultra-Marathon)"
-    AD = f"ultra-marathon v1 - tier B {CITY} (2026-12-02)"
     AE_FORMULA = AE_FORMULA.replace("Sharjah", CITY)
     data = json.load(open(args.inp))
     crm = json.load(open(args.crm))
