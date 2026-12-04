@@ -21,7 +21,7 @@ Usage:
 import argparse, json, re, sys
 
 sys.path.insert(0, ".")
-from harvest import BLOCKLIST, is_blocked  # noqa: E402
+from harvest import BLOCKLIST, city_matches, is_blocked  # noqa: E402
 
 def norm_name(s):
     s = (s or "").lower()
@@ -74,8 +74,15 @@ def main():
             country = (addr.get("country", "") or "").upper()
             if country and country != args.country.upper():
                 continue
-            loc = (addr.get("locality", "") or "")
-            if loc and args.city.lower() not in loc.lower():
+            # City filter: use harvest.city_matches, not a naive substring
+            # check. The old check required the Latin city name inside the
+            # locality, so it rejected every result whose locality came back
+            # in Arabic ("أبوظبي") or as a neighborhood ("Al Reem Island"),
+            # collapsing a 773-candidate Abu Dhabi merge to 1 row (Dec 3,
+            # 2026). city_matches accepts the Latin name, the Arabic alias,
+            # and an empty locality, and rejects another city in any script.
+            if not city_matches(args.city, addr.get("locality", "") or "",
+                                addr.get("region", "") or ""):
                 continue
             pid = str(c.get("place_id", "") or "")
             name = norm_name(c.get("name", ""))
