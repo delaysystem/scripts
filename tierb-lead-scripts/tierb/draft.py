@@ -187,7 +187,11 @@ def clean_name(name):
         words = words[:-1]
     return " ".join(words) or name
 
-def build(c, channel=None, variant="A"):
+def build(c, channel=None, variant="A", lang=None):
+    """Build one draft. lang forces the draft language ("en"/"es"); when None
+    the language follows the site's English ratio, then the country fallback.
+    Added Dec 3, 2026 (Abu Dhabi run): the language-fix step regenerates a
+    non-English draft in an English run by calling build(row, lang="en")."""
     vertical = c.get("vertical", "clinic")
     noun_es, noun_en, result_es, result_en = NOUNS.get(vertical, NOUNS["clinic"])
     # Specific services: if the gap check found services the business lists on
@@ -222,17 +226,21 @@ def build(c, channel=None, variant="A"):
     # draft; flag it so the lead is handled separately (a replacement pitch or a
     # drop), not pitched as if it had no agent. Added Dec 2, 2026 (critique fix).
     if site.get("has_ai_chatbot"):
-        return "", ("en" if (site.get("english_ratio") or 0) >= 0.5 else "es"), "has_ai_chatbot"
-    # Language: use the site's English ratio when the site was read. When the
-    # site could not be read (no website, fetch failed, or too little
-    # English/Spanish text to measure, e.g. an Arabic site), fall back to the
-    # lead's country: Spanish-speaking countries get Spanish, every other
-    # country gets English. A non-Spanish lead must never get a Spanish draft
-    # just because its site was unreadable (San Diego, Dec 2, 2026: 104 of 200
-    # drafts were wrongly Spanish for this reason before the fix; Sharjah
-    # Arabic sites would hit the same bug).
+        forced = lang if lang in ("en", "es") else ("en" if (site.get("english_ratio") or 0) >= 0.5 else "es")
+        return "", forced, "has_ai_chatbot"
+    # Language: an explicit lang wins (language-fix step). Otherwise use the
+    # site's English ratio when the site was read. When the site could not be
+    # read (no website, fetch failed, or too little English/Spanish text to
+    # measure, e.g. an Arabic site), fall back to the lead's country:
+    # Spanish-speaking countries get Spanish, every other country gets
+    # English. A non-Spanish lead must never get a Spanish draft just because
+    # its site was unreadable (San Diego, Dec 2, 2026: 104 of 200 drafts were
+    # wrongly Spanish for this reason before the fix; Sharjah Arabic sites
+    # would hit the same bug).
     er = site.get("english_ratio")
-    if er is not None:
+    if lang in ("en", "es"):
+        english = (lang == "en")
+    elif er is not None:
         english = er >= 0.5
     else:
         country = ((c.get("address", {}) or {}).get("country", "") or "").upper()

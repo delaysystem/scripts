@@ -164,13 +164,22 @@ def extract_dm_name(text, name="", description=""):
     # "Dr. There", "Dr. Hola", "Envato", "Map", "Yoga", "Prices", "Funnel",
     # "Facials", "Office", "Exceptional", "Dr. Iv", "Dr. Ju"). A match whose
     # name word is one of these is rejected. Added Dec 3, 2026.
+    # Extended Dec 3, 2026 (Abu Dhabi run): the extractor also picked up
+    # specialty/role words ("Dr. Specialist", "Dr. Cosmetic", "Dr. Founder",
+    # "Dr. Animals", "Dr. Chief"), contact chrome ("Phone", "Number", "Visa",
+    # "Fees", "View", "Facebook", "Whats", "Join", "Licensed") as DM names.
+    # ~37 of 120 DM names in the Abu Dhabi top 500 were junk of this kind.
     CHROME_WORDS = {"select", "english", "language", "info", "welcome", "studio",
                     "financing", "form", "schedule", "promotions", "advisor",
                     "lead", "there", "hola", "envato", "map", "yoga", "prices",
                     "funnel", "facials", "office", "exceptional", "iv", "ju",
                     "menu", "search", "login", "signin", "signup", "email",
                     "address", "hours", "open", "closed", "reviews", "photos",
-                    "videos", "gallery", "blog", "news", "faqs", "faq"}
+                    "videos", "gallery", "blog", "news", "faqs", "faq",
+                    "phone", "number", "visa", "fees", "view", "facebook",
+                    "whatsapp", "whats", "join", "licensed", "specialist",
+                    "cosmetic", "aesthetic", "implantology", "dermatologist",
+                    "animals", "chief", "head", "founder", "skip", "dr"}
     def clean_parts(parts):
         # Drop trailing business-type words; drop the match if nothing is left.
         while parts and parts[-1].lower() in BUSINESS_WORDS:
@@ -185,12 +194,16 @@ def extract_dm_name(text, name="", description=""):
     m = re.search(r"Dr\.?\s+([" + UP + r"][" + LO + r"]+(?:\s+[" + UP + r"][" + LO + r"]+){0,2})", hay)
     if m:
         parts = clean_parts(m.group(1).split())
-        if parts and parts[0].lower() not in NOT_A_NAME and parts[-1].lower() not in CHROME_WORDS:
+        # Reject when ANY part is a non-name or chrome word, not just the
+        # last one: "Dr. Specialist Smith" is not Dr. Smith. Fixed Dec 3,
+        # 2026 (Abu Dhabi run: "Dr. Specialist" etc. passed the old
+        # parts[-1]-only check).
+        if parts and all(p.lower() not in NOT_A_NAME and p.lower() not in CHROME_WORDS for p in parts):
             return f"Dr. {parts[-1]}"
     m = re.search(r"(?i:owner|founder|manager|director|contact|meet)\s*:?\s*(?:is\s+)?([" + UP + r"][" + LO + r"]+(?:\s+[" + UP + r"][" + LO + r"]+){0,2})", hay)
     if m:
         parts = clean_parts(m.group(1).split())
-        if parts and parts[0].lower() not in NOT_A_NAME and parts[0].lower() not in CHROME_WORDS:
+        if parts and all(p.lower() not in NOT_A_NAME and p.lower() not in CHROME_WORDS for p in parts):
             return parts[0]
     return None
 
