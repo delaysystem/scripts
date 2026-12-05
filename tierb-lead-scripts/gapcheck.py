@@ -198,7 +198,7 @@ def extract_dm_name(text, name="", description=""):
                     "request", "review", "toggle", "hello", "reserve",
                     "reserver", "réserver", "make", "quick", "one", "king",
                     "dubai", "al", "founded", "property", "lenses", "sensei",
-                    "attractive", "authentic", "buy"}
+                    "attractive", "authentic", "buy", "log"}
     def _is_business_word(w):
         # A business-type word, singular or plural ("Clinics" is a clinic).
         lw = w.lower()

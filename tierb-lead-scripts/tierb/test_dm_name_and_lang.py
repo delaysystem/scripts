@@ -10,6 +10,7 @@ Run: python3 test_dm_name_and_lang.py
 """
 
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -88,10 +89,38 @@ def test_dm_sharjah_junk_rejected():
         "Contact Attractive offers",
         "Contact Authentic food",
         "Contact Buy now",
+        "Contact Log in to your account",
     ]
     for t in junk_texts:
         got = extract_dm_name(t, "", "")
         assert got is None, (t, got)
+
+
+def test_build_name_never_ends_on_dangling_preposition():
+    # Sharjah run 2 audit, Dec 4, 2026: clean_name caps the name at 4 words
+    # but only stripped Spanish prepositions, so the 4-word cap left
+    # "Donna Beauty Saloon by" and "Khalifa Al Khateri for" as greetings.
+    # The docstring promised "never end on a dangling preposition"; the
+    # strip list now covers English prepositions too (shared DANGLING_WORDS).
+    for name in ("Donna Beauty Saloon by Jean",
+                 "Khalifa Al Khateri for Advocacy and Legal Consultations",
+                 "Juice World - Al Majaz King Faisal Sharjah",
+                 "The Heritage Palace of Lucknow Fine Dining"):
+        row = {
+            "name": name,
+            "vertical": "restaurant",
+            "phone": "+971555568011",
+            "address": {"country": "AE"},
+            "services": [],
+            "gaps": ["ai_agent_gap"],
+            "site": {"fetch": "ok", "english_ratio": 0.9,
+                     "has_ai_chatbot": False, "strong_booking": False},
+        }
+        draft, lang, _ = build(row, channel="whatsapp", variant="A")
+        assert lang == "en"
+        greet = draft.split(",")[0]
+        assert not re.search(r"\b(by|for|of|with|at|in|on|to)$", greet, re.I), (name, draft[:90])
+        assert len(draft.split()) < 65, len(draft.split())
 
 
 def test_build_lang_override():
@@ -205,6 +234,7 @@ def test_variant_b_cta_is_a_statement():
 
 TESTS = [test_dm_junk_rejected, test_dm_real_names_kept,
          test_dm_sharjah_junk_rejected,
+         test_build_name_never_ends_on_dangling_preposition,
          test_build_lang_override, test_build_lang_default_unchanged,
          test_build_non_spanish_country_never_spanish,
          test_variant_b_cta_is_a_statement]

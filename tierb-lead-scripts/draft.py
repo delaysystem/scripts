@@ -175,6 +175,15 @@ def pick_gap(c):
         return "has_booking"
     return "needs_agent"
 
+# Words a business name must never end on after the 4-word cap or the
+# 65-word trim cuts it ("Donna Beauty Saloon by", "Khalifa Al Khateri for").
+# Spanish prepositions were there since Dec 2; English ones added Dec 4,
+# 2026 (Sharjah run 2 audit: clean_name's docstring promised "never end on
+# a dangling preposition" but only stripped Spanish ones).
+DANGLING_WORDS = ("de", "la", "el", "en", "y", "a", "del", "los", "las", "&", "and",
+                  "by", "for", "of", "with", "at", "in", "on", "to")
+
+
 def clean_name(name):
     """Maps names are sometimes keyword-stuffed ('Dentista en Tijuana Dentista: ... midentistatj.com ...'
     or 'DentarteTj | Dentista en Tijuana'). Keep the part before the first colon, pipe, or URL,
@@ -192,7 +201,7 @@ def clean_name(name):
         words = words[1:]
     if len(words) > 4:
         words = words[:4]
-    while words and words[-1].lower() in ("de", "la", "el", "en", "y", "a", "del", "los", "las", "&", "and"):
+    while words and words[-1].lower() in DANGLING_WORDS:
         words = words[:-1]
     # Strip a trailing dangling punctuation mark left by the cap ("(", "-", ",", ".").
     # A cut can also leave a word like "(Main" (an opening paren attached to the
@@ -297,7 +306,7 @@ def build(c, channel=None, variant="A", lang=None):
     # Periodontics &").
     def trim_name(nm):
         words = nm.split()
-        while words and words[-1].lower() in ("de", "la", "el", "en", "y", "a", "del", "los", "las", "&", "and"):
+        while words and words[-1].lower() in DANGLING_WORDS:
             words = words[:-1]
         return " ".join(words) or nm
     if len(draft.split()) >= 65:
