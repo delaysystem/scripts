@@ -11,15 +11,14 @@ BrowserOS MCP server, which tools to use, the exact send procedure per
 lead, and the report format to return. The doc carries the lead list
 inline, so the agent needs no other file.
 
-The one rule that defines this doc (Joe, Dec 4, 2026): DELETE IF AN AI
-AGENT IS DETECTED. Before sending to each lead, the agent checks the
-business's website (and the WhatsApp chat) for an AI agent. If one is
-found, the lead is deleted from the send queue: no message is sent, the
-draft is cleared from column Q, and the reason is written in column Z.
-The pitch is only ever "you have no AI agent"; offering it to a
-business that already has one is false, so that lead never gets the
-message. The CRM row itself is never deleted (rows are marked, not
-removed).
+There is NO AI-agent check in this doc (Joe, Dec 4, 2026). An earlier
+version checked each business's website for an AI agent before sending
+and deleted the lead when one was found; that check was removed
+because a sent WhatsApp message cannot be deleted anyway, so a
+post-send check cannot undo the pitch. The drafts were written only
+for leads with no AI agent at gap-check time, and the send runs on
+that. If a business has grown an AI agent since, the reply will show
+it, and that is a follow-up decision, not a send-time check.
 
 Scope: Tier A WhatsApp leads only. A lead reaches this doc only when
 all of these hold in the CRM sheet:
@@ -264,8 +263,7 @@ Counts: {total_n} leads to send, {batch_n} batches of up to 15,
    `9239` in their examples; use the port YOUR settings page shows.
 4. **Joe has approved this send.** This doc is the approved send list.
    It does not authorize any message outside it, any edit to a draft,
-   or any send to a lead whose AI-agent check fails (see the delete
-   rule below).
+   or any send to a lead not listed below.
 
 ## Connect the BrowserOS MCP
 
@@ -321,59 +319,24 @@ Enter twice.
   After pressing Enter, take a snapshot and confirm the draft text is
   visible as a sent message before moving on.
 
-## THE AI-AGENT RULE — DELETE IF AN AI AGENT IS DETECTED (do not skip)
-
-The whole pitch is "you have no AI agent". Offering it to a business
-that already has one is false, so that lead never gets the message.
-Before sending to each lead, check for an AI agent first:
-
-1. Open the business's website from the table (use `navigate_page`,
-   then `take_snapshot` or `get_page_content`).
-2. Look for an AI agent: a chat widget that answers questions, an
-   "AI assistant", "chatbot", "virtual assistant", or "AI agent" on
-   the site, or an automated booking agent that answers and books.
-   A plain contact form, a phone number, and a human live-chat widget
-   that says an agent will reply are NOT an AI agent.
-3. Open the WhatsApp chat with the click-to-chat link. If the chat
-   shows an automated AI greeting or auto-replies as an AI agent,
-   that counts too.
-
-If an AI agent is detected, DELETE the lead from the send queue:
-
-- **Do NOT send the message.** Not a shorter version, not later.
-- **Clear the draft from column Q** (set the cell empty) so no later
-  batch can send it.
-- **Write in column Z:** `{date}: AI agent detected (website); draft deleted, not sent. Removed from send queue.` Replace `(website)` with `(WhatsApp)` when the detection came from the WhatsApp chat.
-- **Record DELETE in the results file** with the reason, and move on
-  to the next lead.
-- The CRM row itself is never deleted. Rows are marked, not removed.
-  Column T stays `Not Contacted` and column V stays `Verified`: the
-  number is verified, the lead is simply no longer a fit.
-
-A lead that was Tier A at verification time can grow an AI agent
-afterwards. That is exactly what this check catches. When in doubt
-whether something is an AI agent, treat it as one and DELETE: a
-missed send costs one lead, a false pitch costs the relationship.
-
 ## Send procedure, per lead
 
 For each lead, in order:
 
-1. **Check for an AI agent** (the rule above). If detected, DELETE
-   the lead and move on. Do not open the chat, do not type anything.
-2. Call `navigate_page` with the lead's click-to-chat URL:
+1. Call `navigate_page` with the lead's click-to-chat URL:
    `https://web.whatsapp.com/send?phone=<digits>` (digits only, no `+`,
    already built for you in the table below).
-3. Wait for the page to settle, then call `take_snapshot`.
+2. Wait for the page to settle, then call `take_snapshot`.
    - If WhatsApp shows the number is not on WhatsApp, do NOT send.
-     Record NOT ON WHATSAPP in the results file, write in column Z: `{date}: WhatsApp Web check: number no longer on WhatsApp. Stays Tier B.` Leave T and V untouched, and move on.
+     Record NOT ON WHATSAPP in the results file, write in column Z:
+     `{date}: WhatsApp Web check: number no longer on WhatsApp. Stays Tier B.` Leave T and V untouched, and move on.
    - If a chat window opens, continue.
-4. Click the message box, type the draft EXACTLY as written in the
+3. Click the message box, type the draft EXACTLY as written in the
    table (every word, every comma), and press Enter ONCE.
-5. Call `take_snapshot` and confirm the draft text is visible as a
+4. Call `take_snapshot` and confirm the draft text is visible as a
    sent message in the chat. If it is not visible, record FAILED with
    the reason and move on; do not press Enter again.
-6. Save the result to the results file immediately (see below),
+5. Save the result to the results file immediately (see below),
    before opening the next lead.
 
 ## Batches
@@ -405,23 +368,17 @@ results file above):
 
 | Row | Business | Phone | Result | Note |
 | --- | --- | --- | --- | --- |
-| 5059 | Impala Salon | +971554360146 | SENT / DELETED AI AGENT / NOT ON WHATSAPP / FAILED | AI agent location, or the failure reason |
+| 5059 | Impala Salon | +971554360146 | SENT / NOT ON WHATSAPP / FAILED | The failure reason, or anything odd |
 
-Result is exactly `SENT`, `DELETED AI AGENT`, `NOT ON WHATSAPP`, or
-`FAILED`, nothing else. Note carries where the AI agent was found
-(website or WhatsApp) for a DELETE, and the reason for a FAILED.
-End the report with a one-line summary: `X SENT, Y DELETED AI AGENT,
-Z NOT ON WHATSAPP, W FAILED, N batches done`.
+Result is exactly `SENT`, `NOT ON WHATSAPP`, or `FAILED`, nothing
+else. Note carries the reason for a FAILED. End the report with a
+one-line summary: `X SENT, Y NOT ON WHATSAPP, Z FAILED, N batches done`.
 
 ## CRM write-back (for the runner, after the report)
 
 - A SENT row: T `Contacted`, AA `{date}`. Z untouched (it already
   says how the number was verified). Every write is verified by
   read-back before the next batch.
-- A DELETED AI AGENT row: Q cleared (empty), Z `{date}: AI agent
-  detected (website); draft deleted, not sent. Removed from send
-  queue.` (or `(WhatsApp)` when the detection came from the chat).
-  T stays `Not Contacted`, V stays `Verified`.
 - A NOT ON WHATSAPP row: Z `{date}: WhatsApp Web check: number no longer on WhatsApp. Stays Tier B.` T and V untouched.
 - A FAILED row: no CRM change in this run. Note the reason in the
   report; it is retried only on Joe's say-so.
@@ -434,10 +391,9 @@ Z NOT ON WHATSAPP, W FAILED, N batches done`.
 
 Every batch in this doc has a result row in the results file AND in
 the returned report, every SENT message was confirmed visible in its
-chat, and no message was sent to a lead with a detected AI agent or
-to anyone not in this doc. If you stopped early, say exactly where,
-and which batch and lead is next. The next run resumes from the
-results file, not from scratch.
+chat, and no message was sent to anyone not in this doc. If you stopped
+early, say exactly where, and which batch and lead is next. The next
+run resumes from the results file, not from scratch.
 """
 
 

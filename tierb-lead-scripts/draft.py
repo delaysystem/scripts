@@ -260,11 +260,14 @@ def build(c, channel=None, variant="A", lang=None):
     # replies can be compared by variant.
     def cta_en():
         if variant == "B":
-            return f"Reply YES and I'll send a 45-second clip of the assistant booking {art_en} {noun_en}?"
+            # Variant B is a statement ("Reply YES and I'll send..."), not a
+            # question, so it ends with a period (Joe, Dec 4, 2026: the
+            # question mark is not necessary). Variant A stays a question.
+            return f"Reply YES and I'll send a 45-second clip of the assistant booking {art_en} {noun_en}."
         return f"Want me to send a 45-second clip of the assistant booking {art_en} {noun_en}?"
     def cta_es():
         if variant == "B":
-            return f"Responda SÍ y le mando un clip de 45 segundos donde el asistente agenda una {noun_es}?"
+            return f"Responda SÍ y le mando un clip de 45 segundos donde el asistente agenda una {noun_es}."
         return f"¿Le mando un clip de 45 segundos donde el asistente agenda una {noun_es}?"
     def render(nm):
         if english:

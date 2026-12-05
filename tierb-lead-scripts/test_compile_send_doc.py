@@ -110,15 +110,18 @@ def test_batches():
     assert [len(p) for p in parts] == [15, 15, 1]
 
 
-def test_render_doc_has_ai_agent_delete_rule():
+def test_render_doc_has_no_ai_agent_check():
+    # Joe, Dec 4, 2026: the AI-agent check is REMOVED. A sent WhatsApp
+    # message cannot be deleted anyway, so there is no pre-send check
+    # and no DELETED result. The doc must not contain the rule at all.
     leads, _ = csd.compile_leads([row()], "abu-dhabi")
     doc = csd.render_doc("abu-dhabi", "2026-12-04", leads, [])
-    assert "DELETE IF AN AI AGENT IS DETECTED" in doc
-    assert "Do NOT send the message" in doc
-    assert "Clear the draft from column Q" in doc
-    assert "AI agent detected (website); draft deleted, not sent. Removed from send queue." in doc
-    assert "The CRM row itself is never deleted" in doc
-    assert "When in doubt" in doc and "treat it as one and DELETE" in doc
+    assert "DELETE IF AN AI AGENT IS DETECTED" not in doc
+    assert "DELETED AI AGENT" not in doc
+    assert "Clear the draft from column Q" not in doc
+    assert "AI agent detected" not in doc
+    assert "check for an AI agent" not in doc.lower()
+    assert "SENT / NOT ON WHATSAPP / FAILED" in doc
     assert "abu-dhabi-send-results-2026-12-04.md" in doc
     assert "Save results to disk as you go" in doc
     assert "A batch is not done until its rows are in the file" in doc
@@ -146,7 +149,7 @@ def test_render_doc_escapes_pipe_in_draft():
 TESTS = [test_phone_parse, test_phone_prefers_mobile_over_landline,
          test_local_number_is_skipped, test_city_match, test_compile_leads_filters,
          test_phone_fallback_ac, test_batches,
-         test_render_doc_has_ai_agent_delete_rule,
+         test_render_doc_has_no_ai_agent_check,
          test_render_doc_carries_draft_verbatim,
          test_render_doc_escapes_pipe_in_draft]
 
