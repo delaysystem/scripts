@@ -49,6 +49,20 @@ def is_uae_landline(phone):
     if d.startswith("0") and len(d) == 9:
         return d[1] != "5"
     return False
+
+# Qatar landline filter. Qatar numbers are +974 + 8 digits. Mobiles start
+# with 5, 6, or 7; landlines start with 4. A Qatar landline cannot be on
+# WhatsApp, so it is not a WhatsApp candidate. Added Dec 4, 2026 (Doha run).
+def is_qatar_landline(phone):
+    """True if the phone is a Qatar landline, which cannot be on WhatsApp."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("974") and len(d) == 11:
+        return d[3] == "4"
+    if len(d) == 8 and d[0] in "4567":
+        return d[0] == "4"
+    return False
 HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
            "Accept": "text/html,application/xhtml+xml"}
 
@@ -109,14 +123,14 @@ def find_for_lead(lead):
                 "source": source, "wa_me_url": f"https://wa.me/{wa_digits}"}
     cand = normalize_phone(phone)
     if cand:
-        # A UAE landline is not a WhatsApp number, so it is not a candidate.
+        # A UAE/Qatar landline is not a WhatsApp number, so it is not a candidate.
         # It is recorded as "landline" with no WhatsApp number, so nothing
         # downstream treats it as a WhatsApp contact path.
-        if is_uae_landline(phone):
+        if is_uae_landline(phone) or is_qatar_landline(phone):
             return {"name": name, "place_id": lead.get("place_id", ""), "phone": phone,
                     "website": website, "whatsapp_e164": "", "whatsapp_digits": "",
                     "confidence": "landline",
-                    "source": "UAE landline number, not on WhatsApp",
+                    "source": "landline number, not on WhatsApp",
                     "wa_me_url": ""}
         return {"name": name, "place_id": lead.get("place_id", ""), "phone": phone,
                 "website": website, "whatsapp_e164": e164(cand),

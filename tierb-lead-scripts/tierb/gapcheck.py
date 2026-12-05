@@ -350,6 +350,20 @@ def check_site(url, vertical="", name="", description=""):
 # Web and none was on WhatsApp; the +971 5 numbers were. The four landline
 # rows (2000, 2001, 2006, 2010) were removed from the CRM the same day.
 # Added Dec 2, 2026 (Joe: "add that quick filter").
+# Qatar landline filter. Qatar numbers are +974 + 8 digits. Mobiles start
+# with 5, 6, or 7; landlines start with 4. A Qatar landline cannot be on
+# WhatsApp, so it is not a WhatsApp candidate. Added Dec 4, 2026 (Doha run).
+def is_qatar_landline(phone):
+    """True if the phone is a Qatar landline, which cannot be on WhatsApp."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("974") and len(d) == 11:
+        return d[3] == "4"
+    if len(d) == 8 and d[0] in "4567":
+        return d[0] == "4"
+    return False
+
 def is_uae_landline(phone):
     """True if the phone is a UAE landline, which cannot be on WhatsApp."""
     d = re.sub(r"\D", "", phone or "")
@@ -442,7 +456,7 @@ def score(c, s):
     elif c.get("phone"):
         # A UAE landline is not a WhatsApp number, so it scores no phone point:
         # there is no WhatsApp contact path. Added Dec 2, 2026 (landline filter).
-        if is_uae_landline(c["phone"]):
+        if is_uae_landline(c["phone"]) or is_qatar_landline(c["phone"]):
             gaps.append("landline_phone")
         else:
             pts += 5
@@ -520,7 +534,7 @@ def main():
         if c["site"].get("has_whatsapp"):
             c["whatsapp_status"] = "confirmed"
         elif c.get("phone"):
-            c["whatsapp_status"] = "landline" if is_uae_landline(c["phone"]) else "candidate"
+            c["whatsapp_status"] = "landline" if (is_uae_landline(c["phone"]) or is_qatar_landline(c["phone"])) else "candidate"
         else:
             c["whatsapp_status"] = "none"
         # The decision-maker name comes from the site (extracted in check_site).
