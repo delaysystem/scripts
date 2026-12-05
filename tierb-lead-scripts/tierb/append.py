@@ -156,7 +156,12 @@ def build_row(r, sheet_row):
              f"not a live browser visit. WhatsApp number {wa_status}; verify live before sending. "
              f"Fetch: {fetch}. English ratio: {site.get('english_ratio')}. "
              f"A/B variant: {r.get('draft_variant', 'A')}.")
-    alt = f"WhatsApp {phone}" if phone else ""
+    # A landline is not a WhatsApp number: a landline-only lead kept for its
+    # email must not have its number labelled WhatsApp in AB. Added Dec 4,
+    # 2026 (Al Rayyan run: 4 appended rows carried "WhatsApp +97444..." for
+    # +974 4 landlines, because the email exception kept them in the batch).
+    alt = ((f"Phone {phone} (landline)" if wa_status == "landline"
+            else f"WhatsApp {phone}") if phone else "")
     all_alt = "; ".join(x for x in [f"Phone {phone}" if phone else "",
                                      f"Email {emails[0]}" if emails else "",
                                      f"Social: {social}" if social else ""] if x)

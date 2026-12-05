@@ -73,8 +73,27 @@ def test_default_is_today_not_dec2():
     assert append.FU != "2026-12-05", append.FU
 
 
+def test_build_row_landline_not_labelled_whatsapp():
+    # Al Rayyan run, Dec 4, 2026: a landline-only lead kept for its email
+    # was appended with AB "WhatsApp +97444...", a landline presented as a
+    # WhatsApp number. AB must say Phone (landline) instead; a candidate or
+    # confirmed number still says WhatsApp.
+    lead = _fake_lead()
+    lead["phone"] = "+97441473033"
+    lead["whatsapp_status"] = "landline"
+    lead["site"] = dict(lead["site"], emails=["info@example.com"])
+    row = append.build_row(lead, 6061)
+    assert row[27] == "Phone +97441473033 (landline)", row[27]  # AB
+    lead["whatsapp_status"] = "candidate"
+    row = append.build_row(lead, 6061)
+    assert row[27] == "WhatsApp +97441473033", row[27]  # AB
+    lead["whatsapp_status"] = "confirmed"
+    row = append.build_row(lead, 6061)
+    assert row[27] == "WhatsApp +97441473033", row[27]  # AB
+
+
 TESTS = [test_set_run_date, test_build_row_stamps_run_date,
-         test_default_is_today_not_dec2]
+         test_default_is_today_not_dec2, test_build_row_landline_not_labelled_whatsapp]
 
 if __name__ == "__main__":
     for t in TESTS:
