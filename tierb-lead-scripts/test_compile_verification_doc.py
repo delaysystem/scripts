@@ -162,6 +162,30 @@ def test_render_doc_saves_results_as_it_goes():
         assert "A batch is not done until its rows are in the file" in doc
 
 
+def test_landline_ab_skipped_despite_confirmed_status():
+    # Al Wakrah run, Dec 4, 2026: row 6191 reached the doc as "confirmed"
+    # with a landline AB phone (gapcheck "confirmed" also matches share
+    # buttons). An AB field labelled "(landline)" skips the row even when
+    # the drafts join says confirmed.
+    with tempfile.TemporaryDirectory() as tmp:
+        slug = _synthetic_tierb(tmp)
+        sheet = json.load(open(os.path.join(tmp, slug + "-sheet-rows.json")))
+        sheet.append({"row": 23, "name": "Med Landline AB",
+                      "website": "https://medland.example",
+                      "ab": "Phone +97440178352 (landline)", "score": "65",
+                      "z": "Medium 65"})
+        _write(os.path.join(tmp, slug + "-sheet-rows.json"), sheet)
+        drafts = json.load(open(os.path.join(tmp, slug + "-drafts.json")))
+        drafts["rows"].append({"place_id": "p4", "phone": "+97440178352",
+                               "whatsapp_status": "confirmed",
+                               "dm_name": None})
+        _write(os.path.join(tmp, slug + "-drafts.json"), drafts)
+        leads, skipped = cvd.compile_leads(tmp, slug)
+        assert [r["row"] for r in leads] == [10, 20], leads
+        assert 23 in [s[0] for s in skipped], skipped
+        assert "landline" in [s[2] for s in skipped if s[0] == 23][0]
+
+
 def test_no_medium_flag():
     with tempfile.TemporaryDirectory() as tmp:
         slug = _synthetic_tierb(tmp)
@@ -174,6 +198,7 @@ TESTS = [test_digits_and_urls, test_mexican_mobile_form,
          test_compile_leads_low_fallback_and_remove,
          test_compile_leads_promotion_preferred,
          test_render_doc_is_ai_ready, test_render_doc_saves_results_as_it_goes,
+         test_landline_ab_skipped_despite_confirmed_status,
          test_no_medium_flag]
 
 if __name__ == "__main__":

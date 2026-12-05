@@ -239,11 +239,26 @@ def compile_leads(tierb_dir, slug, include_medium=True):
         raw += build_medium_list(tierb_dir, slug, remove_rows, drafts)
     seen = set()
     leads, skipped = [], []
+    # An AB field labelled "(landline)" means the sheet's contact number is
+    # a landline, whatever the drafts join says (gapcheck "confirmed" also
+    # matches share buttons). Added Dec 4, 2026 (Al Wakrah run: row 6191
+    # reached the doc as "confirmed" with a landline AB phone).
+    ab_by_row = {}
+    sheet_path = os.path.join(tierb_dir, slug + "-sheet-rows.json")
+    if os.path.exists(sheet_path):
+        sdata = load_json(sheet_path)
+        sitems = sdata.get("rows", sdata) if isinstance(sdata, dict) else sdata
+        for sr in sitems:
+            ab_by_row[sr.get("row")] = sr.get("ab", "")
     for r in raw:
         row = r.get("row")
         if row is None or row in seen:
             continue
         seen.add(row)
+        if "(landline)" in (ab_by_row.get(row) or ""):
+            skipped.append((row, r.get("name", ""),
+                            "AB is a landline number"))
+            continue
         phone = r.get("phone") or ""
         if not digits_only(phone):
             skipped.append((row, r.get("name", ""), "no phone number"))
