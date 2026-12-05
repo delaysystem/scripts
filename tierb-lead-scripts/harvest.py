@@ -178,6 +178,23 @@ def run_search_batched(queries, location):
         out.extend(run_search(chunk, location))
     return out
 
+def assemble_queries(vertical, city, max_specific, type_offset=0):
+    """Broad templates plus specific-type queries for one vertical.
+
+    max_specific 0 means ALL specific types for the vertical; a positive
+    number caps the slice, rotated by type_offset so a multi-city run
+    covers all of them.
+    """
+    queries = [t.format(city=city) for t in VERTICALS[vertical]]
+    specific = VERTICAL_QUERIES.get(vertical, [])
+    if specific:
+        start = type_offset % len(specific)
+        ordered = specific[start:] + specific[:start]
+        limit = max_specific if max_specific > 0 else len(ordered)
+        queries += [t.format(city=city) for t in ordered[:limit]]
+    return queries
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--city", required=True)
@@ -186,12 +203,14 @@ def main():
     ap.add_argument("--out", required=True)
     # Specific-type queries per vertical, added Dec 5, 2026. A vertical can
     # carry up to 77 specific types (home); querying all of them every city
-    # would be ~13 local-search calls for that vertical alone. --max-specific
-    # caps how many specific types are queried per vertical per city (default
-    # 12); --type-offset rotates the slice so a multi-city run covers all of
-    # them (pass city_index * max_specific). The broad templates always run.
-    ap.add_argument("--max-specific", type=int, default=12,
-                    help="specific-type queries per vertical per city (default 12)")
+    # is ~13 local-search calls for that vertical alone. --max-specific caps
+    # how many specific types are queried per vertical per city; 0 means
+    # ALL specific types (default, raised Dec 5 per Joe: "do 4"). Pass a
+    # positive number plus --type-offset to rotate a slice so a multi-city
+    # run covers all of them (pass city_index * max_specific). The broad
+    # templates always run.
+    ap.add_argument("--max-specific", type=int, default=0,
+                    help="specific-type queries per vertical per city (0 = all, default 0)")
     ap.add_argument("--type-offset", type=int, default=0,
                     help="rotate the specific-type slice (default 0)")
     args = ap.parse_args()
@@ -199,12 +218,7 @@ def main():
     seen = {}
     per_vertical = {}
     for vertical, templates in VERTICALS.items():
-        queries = [t.format(city=args.city) for t in templates]
-        specific = VERTICAL_QUERIES.get(vertical, [])
-        if specific and args.max_specific > 0:
-            start = args.type_offset % len(specific)
-            ordered = specific[start:] + specific[:start]
-            queries += [t.format(city=args.city) for t in ordered[:args.max_specific]]
+        queries = assemble_queries(vertical, args.city, args.max_specific, args.type_offset)
         print(f"[{vertical}] queries: {len(queries)} ({len(templates)} broad + {len(queries) - len(templates)} specific)")
         results = run_search_batched(queries, args.location)
         print(f"[{vertical}] returned {len(results)} places")
