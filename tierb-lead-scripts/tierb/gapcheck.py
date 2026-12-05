@@ -150,7 +150,16 @@ def extract_dm_name(text, name="", description=""):
                       "spa", "medspa", "restaurant", "cafe", "coffee", "bakery",
                       "auto", "garage", "gym", "fitness", "yoga", "pilates",
                       "veterinary", "vet", "legal", "law", "medical", "center",
-                      "centre", "studio", "shop", "store", "pharmacy"}
+                      "centre", "studio", "shop", "store", "pharmacy",
+                      # Riffa run, Dec 4, 2026: "Dr. Mohamed Alolayan
+                      # Orthodontics and Dental Center" produced the DM
+                      # "Dr. Orthodontics" (the specialty noun was not in
+                      # BUSINESS_WORDS, so clean_parts kept it as the last
+                      # part). Specialty nouns are business words too.
+                      "orthodontics", "orthodontic", "endodontics",
+                      "periodontics", "prosthodontics", "chiropractic",
+                      "physiotherapy", "dermatology", "ophthalmology",
+                      "cardiology", "neurology", "pediatrics"}
     # Words that are not a person's name, so a match like "Contact Us" or
     # "Contact Our Team" is not taken as a DM name.
     NOT_A_NAME = {"us", "me", "our", "the", "a", "an", "for", "to", "with",

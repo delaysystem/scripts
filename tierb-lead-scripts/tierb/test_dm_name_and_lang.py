@@ -277,9 +277,24 @@ def test_dm_doha_chrome_rejected():
         assert got is None, (t, got)
 
 
+def test_dm_riffa_specialty_stripped():
+    # Riffa run, Dec 4, 2026: "Dr. Mohamed Alolayan Orthodontics and
+    # Dental Center" produced the DM "Dr. Orthodontics" because the
+    # specialty noun was not a BUSINESS_WORD, so clean_parts kept it as
+    # the last part. The specialty is stripped like "Dental" is.
+    assert extract_dm_name(
+        "Dr. Mohamed Alolayan Orthodontics and Dental Center",
+        "", "") == "Dr. Alolayan"
+    assert extract_dm_name("Dr. Sara Ahmed Endodontics Clinic",
+                           "", "") == "Dr. Ahmed"
+    assert extract_dm_name("Dr. Omar Khalid Chiropractic Center",
+                           "", "") == "Dr. Khalid"
+
+
 TESTS = [test_dm_junk_rejected, test_dm_real_names_kept,
          test_dm_sharjah_junk_rejected,
          test_dm_doha_chrome_rejected,
+         test_dm_riffa_specialty_stripped,
          test_build_name_never_ends_on_dangling_preposition,
          test_build_lang_override, test_build_lang_default_unchanged,
          test_build_non_spanish_country_never_spanish,

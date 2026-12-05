@@ -96,10 +96,22 @@ def test_muharraq_arabic_alias():
     assert not harvest.city_matches("Muharraq", "Manama", "")
 
 
+def test_riffa_arabic_alias():
+    # Riffa alias added Dec 4, 2026: locality الرفاع is kept for Riffa,
+    # and Manama's المنامة / Muharraq's المحرق are rejected.
+    import harvest
+    assert harvest.city_matches("Riffa", "الرفاع", "")
+    assert harvest.city_matches("Riffa", "Riffa", "")
+    assert not harvest.city_matches("Riffa", "المنامة", "")
+    assert not harvest.city_matches("Riffa", "المحرق", "")
+    assert not harvest.city_matches("Riffa", "Manama", "")
+
+
 TESTS = [test_arabic_and_neighborhood_localities_kept,
          test_blocklist_still_applied,
          test_rerun_merge_accepts_list_channel,
-         test_muharraq_arabic_alias]
+         test_muharraq_arabic_alias,
+         test_riffa_arabic_alias]
 
 if __name__ == "__main__":
     for t in TESTS:
