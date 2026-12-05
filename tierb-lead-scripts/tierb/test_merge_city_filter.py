@@ -65,8 +65,30 @@ def test_blocklist_still_applied():
         assert [c["place_id"] for c in merged] == ["1"], merged
 
 
+def test_rerun_merge_accepts_list_channel():
+    # Re-merging an already-merged file must not crash: the merge itself
+    # stores source_channel as a list, and the per-channel count used the
+    # raw value as a dict key (unhashable list -> TypeError, Dec 4, 2026).
+    import merge_harvest
+    with tempfile.TemporaryDirectory() as tmp:
+        inp = os.path.join(tmp, "in.json")
+        out = os.path.join(tmp, "out.json")
+        a = _cand("1", "Merged Once Dental", "Abu Dhabi", "Abu Dhabi")
+        a["source_channel"] = ["local_search", "web_search"]
+        b = _cand("2", "Fresh Salon", "Abu Dhabi", "Abu Dhabi")
+        json.dump({"candidates": [a, b]}, open(inp, "w"))
+        sys.argv = ["merge_harvest.py", "--in", inp, "--city", "Abu Dhabi",
+                    "--country", "AE", "--out", out]
+        merge_harvest.main()
+        merged = json.load(open(out))["candidates"]
+        assert {c["place_id"] for c in merged} == {"1", "2"}, merged
+        once = next(c for c in merged if c["place_id"] == "1")
+        assert once["source_channel"] == ["local_search", "web_search"], once
+
+
 TESTS = [test_arabic_and_neighborhood_localities_kept,
-         test_blocklist_still_applied]
+         test_blocklist_still_applied,
+         test_rerun_merge_accepts_list_channel]
 
 if __name__ == "__main__":
     for t in TESTS:

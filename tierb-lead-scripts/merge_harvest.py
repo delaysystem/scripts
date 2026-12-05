@@ -64,8 +64,14 @@ def main():
     for path in args.inp:
         cands = load(path)
         for c in cands:
-            ch = c.get("source_channel", "unknown")
-            per_channel[ch] = per_channel.get(ch, 0) + 1
+            # source_channel is a list when re-merging an already-merged
+            # file (the merge itself stores a list). Normalize to a list
+            # of channels so the per-channel count and the dedupe branch
+            # below never see an unhashable value (Dec 4, 2026).
+            ch_raw = c.get("source_channel", "unknown")
+            channels = ch_raw if isinstance(ch_raw, list) else [ch_raw]
+            for ch in channels:
+                per_channel[ch] = per_channel.get(ch, 0) + 1
             if is_blocked(c.get("name", ""), c.get("description", "")):
                 continue
             addr = c.get("address", {}) or {}
@@ -111,7 +117,7 @@ def main():
                     "maps_url": c.get("maps_url", ""),
                     "rating": c.get("rating"),
                     "reviews": c.get("reviews"),
-                    "source_channel": [ch],
+                    "source_channel": list(channels),
                 }
                 merged.append(rec)
                 if pid:
@@ -128,8 +134,9 @@ def main():
                 if existing.get("rating") is None and c.get("rating") is not None:
                     existing["rating"] = c["rating"]
                     existing["reviews"] = c.get("reviews")
-                if ch not in existing["source_channel"]:
-                    existing["source_channel"].append(ch)
+                for ch in channels:
+                    if ch not in existing["source_channel"]:
+                        existing["source_channel"].append(ch)
                 if pid and not existing.get("place_id"):
                     existing["place_id"] = pid
                     by_id[pid] = existing

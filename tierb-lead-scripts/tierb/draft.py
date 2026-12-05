@@ -151,6 +151,20 @@ OFFER_EN = ("I am Maximo, an engineer in Mexicali. I build you an AI assistant t
             "works 24/7, answers {questions}, cancels in natural language, sends "
             "reminders, books {object} on the spot.")
 
+def default_lang(c, site):
+    """Draft language when no explicit lang is passed. A non-Spanish country
+    always gets English: a low English ratio there means a third-language
+    site (e.g. Arabic in the UAE), not a Spanish one. A Spanish-speaking
+    country gets Spanish unless the site is measurably English (ratio >= 0.5).
+    (Sharjah, Dec 4, 2026: Al Noor Advocates, AE, english_ratio 0.01, drafted
+    Spanish before this fix because the ratio branch ignored the country.)"""
+    country = ((c.get("address", {}) or {}).get("country", "") or "").upper()
+    if country not in SPANISH_COUNTRIES:
+        return "en"
+    er = (site or {}).get("english_ratio")
+    return "en" if (er is not None and er >= 0.5) else "es"
+
+
 def pick_gap(c):
     """Problem variant: has_booking when the site already books, needs_agent otherwise.
     A missing website uses the needs_agent problem (no AI assistant on WhatsApp).
@@ -226,25 +240,23 @@ def build(c, channel=None, variant="A", lang=None):
     # draft; flag it so the lead is handled separately (a replacement pitch or a
     # drop), not pitched as if it had no agent. Added Dec 2, 2026 (critique fix).
     if site.get("has_ai_chatbot"):
-        forced = lang if lang in ("en", "es") else ("en" if (site.get("english_ratio") or 0) >= 0.5 else "es")
+        forced = lang if lang in ("en", "es") else default_lang(c, site)
         return "", forced, "has_ai_chatbot"
     # Language: an explicit lang wins (language-fix step). Otherwise use the
-    # site's English ratio when the site was read. When the site could not be
-    # read (no website, fetch failed, or too little English/Spanish text to
-    # measure, e.g. an Arabic site), fall back to the lead's country:
-    # Spanish-speaking countries get Spanish, every other country gets
-    # English. A non-Spanish lead must never get a Spanish draft just because
-    # its site was unreadable (San Diego, Dec 2, 2026: 104 of 200 drafts were
-    # wrongly Spanish for this reason before the fix; Sharjah Arabic sites
-    # would hit the same bug).
-    er = site.get("english_ratio")
+    # site's English ratio when the site was read and the country is
+    # Spanish-speaking; a non-Spanish country always gets English (a low
+    # ratio there means a third-language site, e.g. Arabic, not Spanish).
+    # When the site could not be read (no website, fetch failed, or too
+    # little English/Spanish text to measure), fall back to the lead's
+    # country: Spanish-speaking countries get Spanish, every other country
+    # gets English. A non-Spanish lead must never get a Spanish draft just
+    # because its site was unreadable (San Diego, Dec 2, 2026: 104 of 200
+    # drafts were wrongly Spanish for this reason before the fix; Sharjah
+    # Arabic sites would hit the same bug).
     if lang in ("en", "es"):
         english = (lang == "en")
-    elif er is not None:
-        english = er >= 0.5
     else:
-        country = ((c.get("address", {}) or {}).get("country", "") or "").upper()
-        english = country not in SPANISH_COUNTRIES
+        english = default_lang(c, site) == "en"
     name = clean_name(c.get("name", "").strip())
     # Greeting: a named decision-maker gets a personal greeting ("Hi Dr. Lopez,",
     # "Hola Sarah,"); otherwise the standard team greeting. Added Dec 2, 2026

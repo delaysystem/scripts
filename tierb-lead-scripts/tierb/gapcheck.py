@@ -169,6 +169,15 @@ def extract_dm_name(text, name="", description=""):
     # "Dr. Animals", "Dr. Chief"), contact chrome ("Phone", "Number", "Visa",
     # "Fees", "View", "Facebook", "Whats", "Join", "Licensed") as DM names.
     # ~37 of 120 DM names in the Abu Dhabi top 500 were junk of this kind.
+    # Extended Dec 4, 2026 (Sharjah run 2): 34 of 77 DM names in the top 400
+    # were junk of the same family: more Dr. specialty/role words ("Dr.
+    # Clinics", "Dr. Consultant", "Dr. First", "Dr. General", "Dr. No",
+    # "Dr. Organic", "Dr. Orthopedic", "Dr. Pediatric", "Dr. Physician",
+    # "Dr. Specialized") and site-chrome single words from the owner/contact
+    # pattern ("Copyright", "Career", "Review", "Reserve", "Réserver",
+    # "Toggle", "Hello", "Request", "Quick", "Make", "One", "King", "Dubai",
+    # "Al" from a business name, "Founded", "Property", "Lenses", "Sensei",
+    # "Attractive", "Authentic", "Buy").
     CHROME_WORDS = {"select", "english", "language", "info", "welcome", "studio",
                     "financing", "form", "schedule", "promotions", "advisor",
                     "lead", "there", "hola", "envato", "map", "yoga", "prices",
@@ -179,10 +188,24 @@ def extract_dm_name(text, name="", description=""):
                     "phone", "number", "visa", "fees", "view", "facebook",
                     "whatsapp", "whats", "join", "licensed", "specialist",
                     "cosmetic", "aesthetic", "implantology", "dermatologist",
-                    "animals", "chief", "head", "founder", "skip", "dr"}
+                    "animals", "chief", "head", "founder", "skip", "dr",
+                    "consultant", "general", "first", "no", "organic",
+                    "orthopedic", "pediatric", "physician", "specialized",
+                    "practitioner", "surgeon", "surgery", "therapy",
+                    "therapist", "treatment", "treatments", "care", "health",
+                    "clinics", "centers", "centres", "doctor", "doctors",
+                    "expert", "experts", "radiology", "copyright", "career",
+                    "request", "review", "toggle", "hello", "reserve",
+                    "reserver", "réserver", "make", "quick", "one", "king",
+                    "dubai", "al", "founded", "property", "lenses", "sensei",
+                    "attractive", "authentic", "buy"}
+    def _is_business_word(w):
+        # A business-type word, singular or plural ("Clinics" is a clinic).
+        lw = w.lower()
+        return lw in BUSINESS_WORDS or (lw.endswith("s") and lw[:-1] in BUSINESS_WORDS)
     def clean_parts(parts):
         # Drop trailing business-type words; drop the match if nothing is left.
-        while parts and parts[-1].lower() in BUSINESS_WORDS:
+        while parts and _is_business_word(parts[-1]):
             parts = parts[:-1]
         return parts
     hay = f"{text} {name} {description}"

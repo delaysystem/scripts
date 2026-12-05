@@ -52,12 +52,57 @@ def test_dm_real_names_kept():
     assert extract_dm_name("Dr. José Bernés", "", "") == "Dr. Bernés"
 
 
+def test_dm_sharjah_junk_rejected():
+    # Sharjah run 2, Dec 4, 2026: 34 of 77 DM names in the top 400 were junk
+    # of the same family as the Abu Dhabi fix (Dec 3): Dr. + specialty/role
+    # words, and site-chrome single words from the owner/contact pattern.
+    junk_texts = [
+        "Dr. Clinics on staff",
+        "Dr. Consultant available",
+        "Dr. First visit free",
+        "Dr. General Practitioner",
+        "Dr. No appointment needed",
+        "Dr. Organic products",
+        "Dr. Orthopedic surgeon",
+        "Dr. Pediatric care",
+        "Dr. Physician on duty",
+        "Dr. Specialized treatment",
+        "Contact Copyright 2026",
+        "Contact Career opportunities",
+        "Contact Review us on Google",
+        "Contact Reserve your table",
+        "Contact Réserver une table",
+        "Contact Toggle navigation",
+        "Contact Hello world",
+        "Contact Request a quote",
+        "Contact Quick booking",
+        "Contact Make an appointment",
+        "Contact One of our team",
+        "Contact King of the hill",
+        "Contact Dubai office",
+        "Contact Al Safwa Radiology Center",
+        "Contact Founded in 2010",
+        "Contact Property listings",
+        "Contact Lenses available",
+        "Contact Sensei classes",
+        "Contact Attractive offers",
+        "Contact Authentic food",
+        "Contact Buy now",
+    ]
+    for t in junk_texts:
+        got = extract_dm_name(t, "", "")
+        assert got is None, (t, got)
+
+
 def test_build_lang_override():
+    # The override exists for the language-fix step: a row whose default is
+    # Spanish (Spanish country, low English ratio) can be regenerated in
+    # English by passing lang="en".
     row = {
-        "name": "C House Lounge Cafe",
+        "name": "Cafe Test",
         "vertical": "restaurant",
-        "phone": "+97126411777",
-        "address": {"country": "AE"},
+        "phone": "+525512345678",
+        "address": {"country": "MX"},
         "services": [],
         "gaps": ["ai_agent_gap"],
         "site": {"fetch": "ok", "english_ratio": 0.35,
@@ -71,6 +116,46 @@ def test_build_lang_override():
     assert draft_en.startswith("Hi"), draft_en[:20]
     assert "Maximo" in draft_en
     assert len(draft_en.split()) < 65, len(draft_en.split())
+
+
+def test_build_non_spanish_country_never_spanish():
+    # Sharjah, Dec 4, 2026: Al Noor Advocates (AE, english_ratio 0.01, an
+    # Arabic site) drafted Spanish before the fix because the ratio branch
+    # ignored the country. A non-Spanish country never gets a Spanish draft:
+    # a low English ratio there means a third-language site, not Spanish.
+    for country, er in (("AE", 0.01), ("AE", 0.35), ("US", 0.1), ("AE", None)):
+        row = {
+            "name": "Test Legal",
+            "vertical": "legal",
+            "phone": "+97161234567",
+            "address": {"country": country},
+            "services": [],
+            "gaps": ["ai_agent_gap"],
+            "site": {"fetch": "ok", "english_ratio": er,
+                     "has_ai_chatbot": False, "strong_booking": False},
+        }
+        draft, lang, _ = build(row, channel="whatsapp", variant="A")
+        assert lang == "en", (country, er, lang)
+        assert draft.startswith("Hi"), (country, er, draft[:20])
+        assert len(draft.split()) < 65, len(draft.split())
+    # Guard: a Spanish-speaking country still defaults to Spanish on a low
+    # ratio, and to English on a measurably English site.
+    row_mx = {
+        "name": "Test Legal",
+        "vertical": "legal",
+        "phone": "+525512345678",
+        "address": {"country": "MX"},
+        "services": [],
+        "gaps": ["ai_agent_gap"],
+        "site": {"fetch": "ok", "english_ratio": 0.1,
+                 "has_ai_chatbot": False, "strong_booking": False},
+    }
+    _, lang_mx, _ = build(row_mx, channel="whatsapp", variant="A")
+    assert lang_mx == "es", lang_mx
+    row_mx["site"] = {"fetch": "ok", "english_ratio": 0.9,
+                      "has_ai_chatbot": False, "strong_booking": False}
+    _, lang_mx_en, _ = build(row_mx, channel="whatsapp", variant="A")
+    assert lang_mx_en == "en", lang_mx_en
 
 
 def test_build_lang_default_unchanged():
@@ -119,7 +204,9 @@ def test_variant_b_cta_is_a_statement():
 
 
 TESTS = [test_dm_junk_rejected, test_dm_real_names_kept,
+         test_dm_sharjah_junk_rejected,
          test_build_lang_override, test_build_lang_default_unchanged,
+         test_build_non_spanish_country_never_spanish,
          test_variant_b_cta_is_a_statement]
 
 if __name__ == "__main__":
