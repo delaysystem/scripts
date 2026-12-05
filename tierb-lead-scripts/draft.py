@@ -95,8 +95,17 @@ PROBLEM_ES = {
     "needs_agent": "no tienen asistente de IA {channel}.",
     "no_website": "no tienen asistente de IA {channel}.",
 }
+
+
+def plural_en(noun):
+    """English plural of a booking noun. Nouns ending in 's' take 'es'
+    (class -> classes), not a bare 's' (classs). Added Dec 5, 2026: the
+    Hong Kong audit caught 'your site books classs' on education drafts."""
+    return noun + "es" if noun.endswith("s") else noun + "s"
+
+
 PROBLEM_EN = {
-    "has_booking": "your site books {noun}s, but you don't have an AI assistant.",
+    "has_booking": "your site books {noun_plural}, but you don't have an AI assistant.",
     "needs_agent": "you don't have an AI assistant {channel}.",
     "no_website": "you don't have an AI assistant {channel}.",
 }
@@ -299,7 +308,7 @@ def build(c, channel=None, variant="A", lang=None):
         return f"¿Le mando un clip de 45 segundos donde el asistente agenda una {noun_es}?"
     def render(nm):
         if english:
-            return (f"{greeting_en(nm)} {PROBLEM_EN[gap_key].format(noun=noun_en, channel=channel_en)} "
+            return (f"{greeting_en(nm)} {PROBLEM_EN[gap_key].format(noun=noun_en, noun_plural=plural_en(noun_en), channel=channel_en)} "
                     f"{OFFER_EN.format(questions=questions_en, object=obj_en)} "
                     f"{cta_en()} Maximo")
         return (f"{greeting_es(nm)} {PROBLEM_ES[gap_key].format(noun=noun_es, channel=channel_es)} "
@@ -371,7 +380,7 @@ def build_followup(c, touch, channel=None, lang=None, variant="A"):
     if english:
         greet = f"Hi {dm}," if dm else f"Hi team at {name},"
         return (f"{greet} last note on this. An AI assistant {t3_ch_en} would answer "
-                f"questions and book {noun_en}s while you work. If that is useful, reply and "
+                f"questions and book {plural_en(noun_en)} while you work. If that is useful, reply and "
                 f"I'll send a 45-second clip of it booking {art_en} {noun_en}. Maximo", "en")
     greet = f"Hola {dm}," if dm else f"Hola equipo de {name},"
     return (f"{greet} última nota sobre esto. Un asistente de IA {t3_ch_es} respondería "
