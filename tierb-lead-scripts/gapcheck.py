@@ -178,6 +178,14 @@ def extract_dm_name(text, name="", description=""):
     # "Toggle", "Hello", "Request", "Quick", "Make", "One", "King", "Dubai",
     # "Al" from a business name, "Founded", "Property", "Lenses", "Sensei",
     # "Attractive", "Authentic", "Buy").
+    # Extended Dec 4, 2026 (Doha run): the extractor picked up site-chrome
+    # words the Dec 3 blocklist missed ("Hi Terms", "Hi Franchise",
+    # "Hi Locations", "Hi Feedback", "Hi Reservations", "Hi Dr. Departments",
+    # "Hi Qatari", "Hi Effective", "Hi Longevity", "Hi Slider", "Hi Tea",
+    # "Hi Dr. Orthodontist") on 14 Doha rows, all fixed in the sheet. Added
+    # here with similar footer/nav chrome ("Privacy", "Cookie", "Sitemap",
+    # "Careers", "Subscribe", "Newsletter", "Reception", "Vendor", "Message",
+    # "Plus", "Hot") so no future draft greets a chrome word.
     CHROME_WORDS = {"select", "english", "language", "info", "welcome", "studio",
                     "financing", "form", "schedule", "promotions", "advisor",
                     "lead", "there", "hola", "envato", "map", "yoga", "prices",
@@ -198,7 +206,16 @@ def extract_dm_name(text, name="", description=""):
                     "request", "review", "toggle", "hello", "reserve",
                     "reserver", "réserver", "make", "quick", "one", "king",
                     "dubai", "al", "founded", "property", "lenses", "sensei",
-                    "attractive", "authentic", "buy", "log"}
+                    "attractive", "authentic", "buy", "log",
+                    "terms", "franchise", "location", "locations", "feedback",
+                    "reservation", "reservations", "privacy", "cookie",
+                    "cookies", "sitemap", "careers", "subscribe",
+                    "newsletter", "departments", "department", "orthodontist",
+                    "longevity", "slider", "tea", "reception", "vendor",
+                    "message", "plus", "hot", "effective", "qatari",
+                    # Al Rayyan audit, Dec 4, 2026: "Hi Dr. Follow" (site
+                    # "Follow us" chrome) and "Hi Dr. Chairman" (a role word).
+                    "follow", "chairman"}
     def _is_business_word(w):
         # A business-type word, singular or plural ("Clinics" is a clinic).
         lw = w.lower()

@@ -232,8 +232,50 @@ def test_variant_b_cta_is_a_statement():
     assert "¿Le mando un clip de 45 segundos donde el asistente agenda una cita? Maximo" in draft_a_es, draft_a_es[-80:]
 
 
+def test_dm_doha_chrome_rejected():
+    # Doha run, Dec 4, 2026: the DM extractor greeted site-chrome words on
+    # 14 appended rows ("Hi Terms", "Hi Franchise", "Hi Locations",
+    # "Hi Feedback", "Hi Reservations", "Hi Dr. Departments", "Hi Qatari",
+    # "Hi Effective", "Hi Longevity", "Hi Slider", "Hi Tea",
+    # "Hi Dr. Orthodontist"). All fixed in the sheet; the guard belongs in
+    # the script so no future draft greets a chrome word.
+    junk_texts = [
+        "Contact Terms and conditions",
+        "Contact Franchise opportunities",
+        "Contact Locations near you",
+        "Contact Feedback form",
+        "Contact Reservations desk",
+        "Contact Reservation required",
+        "Contact Privacy policy",
+        "Contact Cookie policy",
+        "Contact Sitemap",
+        "Contact Careers page",
+        "Contact Subscribe to newsletter",
+        "Contact Newsletter signup",
+        "Dr. Departments of the hospital",
+        "Dr. Qatari board member",
+        "Dr. Effective treatment",
+        "Dr. Longevity clinic",
+        "Dr. Slider image",
+        "Dr. Tea service",
+        "Dr. Orthodontist on staff",
+        "Contact Reception desk",
+        "Contact Vendor portal",
+        "Contact Message us",
+        "Contact Plus membership",
+        "Contact Hot deals",
+        # Al Rayyan audit, Dec 4, 2026: "Hi Dr. Follow" and "Hi Dr. Chairman".
+        "Dr. Follow us on Instagram",
+        "Dr. Chairman of the board",
+    ]
+    for t in junk_texts:
+        got = extract_dm_name(t, "", "")
+        assert got is None, (t, got)
+
+
 TESTS = [test_dm_junk_rejected, test_dm_real_names_kept,
          test_dm_sharjah_junk_rejected,
+         test_dm_doha_chrome_rejected,
          test_build_name_never_ends_on_dangling_preposition,
          test_build_lang_override, test_build_lang_default_unchanged,
          test_build_non_spanish_country_never_spanish,
