@@ -86,9 +86,20 @@ def test_rerun_merge_accepts_list_channel():
         assert once["source_channel"] == ["local_search", "web_search"], once
 
 
+def test_muharraq_arabic_alias():
+    # Muharraq alias added Dec 4, 2026: locality المحرق is kept for
+    # Muharraq, and Manama's المنامة is rejected (different city).
+    import harvest
+    assert harvest.city_matches("Muharraq", "المحرق", "")
+    assert harvest.city_matches("Muharraq", "Muharraq", "")
+    assert not harvest.city_matches("Muharraq", "المنامة", "")
+    assert not harvest.city_matches("Muharraq", "Manama", "")
+
+
 TESTS = [test_arabic_and_neighborhood_localities_kept,
          test_blocklist_still_applied,
-         test_rerun_merge_accepts_list_channel]
+         test_rerun_merge_accepts_list_channel,
+         test_muharraq_arabic_alias]
 
 if __name__ == "__main__":
     for t in TESTS:
