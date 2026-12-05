@@ -120,6 +120,36 @@ def _is_qatar_landline(phone):
         (len(d) == 8 and d.startswith("4"))
 
 
+def _is_bahrain_landline(phone):
+    """True for a Bahrain landline: +973 + 8 digits starting with 1, or a
+    local 8-digit number starting with 1. Bahrain toll-free (800 XXXX /
+    +973 800 XXXX) is treated the same. Added Dec 4, 2026 (Manama run).
+    Mirrors gapcheck/whatsapp_finder."""
+    d = _digits(phone)
+    if (d.startswith("973800") and len(d) == 10) or \
+            (len(d) == 7 and d.startswith("800")):
+        return True
+    return (d.startswith("973") and len(d) == 11 and d[3] == "1") or \
+        (len(d) == 8 and d.startswith("1"))
+
+
+def _is_landline_number(digits):
+    """True if a digit string is a landline (or toll-free) number in any
+    country the pipeline filters (UAE, Qatar, Bahrain). Defense in depth
+    for whatsapp_number_for_ab: a finder-confirmed wa.me number that is
+    itself a landline must never be labelled 'WhatsApp ...'. Added
+    Dec 4, 2026 (Manama run: three sites link a +973 1... landline
+    on wa.me)."""
+    d = _digits(digits)
+    if not d:
+        return False
+    if (len(d) == 7 and d.startswith("800")) or \
+            (d.startswith(("971800", "974800", "973800")) and len(d) == 10):
+        return True
+    return (_is_qatar_landline(d) or _is_uae_landline(d)
+            or _is_bahrain_landline(d))
+
+
 def _is_uae_landline(phone):
     """True for a UAE landline: +971 + 9 digits starting with 2/3/4/6/7/9,
     or a local 9-digit number starting with one of those."""
@@ -163,6 +193,11 @@ def whatsapp_number_for_ab(phone, wa_status, finder):
     fdig = _digits(fe164)
     pdig = _digits(phone)
     if fconf == "confirmed" and fdig:
+        # A finder-confirmed number that is itself a landline (a site
+        # linking its landline on wa.me) is never a WhatsApp number.
+        # Added Dec 4, 2026 (Manama run: Tadawi, +973 1367 1367).
+        if _is_landline_number(fdig):
+            return (f"Phone {phone} (landline)", "landline") if phone else ("", "landline")
         pcc = _country_code(pdig)
         fcc = _country_code(fdig)
         # The finder number is trusted only when its country code is known
@@ -176,7 +211,7 @@ def whatsapp_number_for_ab(phone, wa_status, finder):
         # landline/candidate logic.
     if fconf == "landline" or wa_status == "landline":
         return (f"Phone {phone} (landline)", "landline") if phone else ("", "landline")
-    if phone and (_is_qatar_landline(phone) or _is_uae_landline(phone)):
+    if phone and (_is_qatar_landline(phone) or _is_uae_landline(phone) or _is_bahrain_landline(phone)):
         return f"Phone {phone} (landline)", "landline"
     if phone:
         return f"WhatsApp {phone}", wa_status

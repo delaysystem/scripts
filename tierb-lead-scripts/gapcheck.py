@@ -220,7 +220,12 @@ def extract_dm_name(text, name="", description=""):
                     # Beauty Salon site chrome), "Hi Tel" (Kings Dental
                     # Center "Tel:" label), "Hi Master" (Alpha Tigers
                     # "Master" title). None is a person's name.
-                    "luxury", "tel", "master"}
+                    "luxury", "tel", "master",
+                    # Manama audit, Dec 4, 2026: "Hi Simplicity" (Asteria
+                    # Bahrain site tagline), "Hi Innovative" (Fermob Bahrain
+                    # site chrome), "Hi Enquiry" (Nahdi Mandi contact
+                    # chrome). None is a person's name.
+                    "simplicity", "innovative", "enquiry"}
     def _is_business_word(w):
         # A business-type word, singular or plural ("Clinics" is a clinic).
         lw = w.lower()
@@ -299,7 +304,8 @@ def check_site(url, vertical="", name="", description=""):
     out = {"fetch": "none", "status": None, "strong_booking": False, "weak_booking": False,
            "has_chat": False, "has_ai_chatbot": False, "has_whatsapp": False, "emails": [], "social": [],
            "english_ratio": None, "us_facing": False, "broken": False, "thin": False,
-           "stale_year": None, "text_len": 0, "error": "", "services": [], "dm_name": None}
+           "stale_year": None, "text_len": 0, "error": "", "services": [], "dm_name": None,
+           "whatsapp_number": ""}
     if not url:
         out["fetch"] = "no_url"
         out["dm_name"] = extract_dm_name("", name, description)
@@ -311,6 +317,8 @@ def check_site(url, vertical="", name="", description=""):
         # listing name/description only.
         out["fetch"] = "link_page"
         out["has_whatsapp"] = ("wa.me" in low_url) or ("api.whatsapp.com" in low_url) or ("wa.link" in low_url)
+        m = WA_RE.search(low_url)
+        out["whatsapp_number"] = m.group(1) if m else ""
         out["dm_name"] = extract_dm_name("", name, description)
         return out
     if requests is None:
@@ -333,6 +341,8 @@ def check_site(url, vertical="", name="", description=""):
         out["has_chat"] = any(s in low for s in CHAT_SIGNALS)
         out["has_ai_chatbot"] = any(s in low for s in AI_CHATBOT_SIGNALS)
         out["has_whatsapp"] = ("wa.me" in low) or ("api.whatsapp.com" in low)
+        m = WA_RE.search(html)
+        out["whatsapp_number"] = m.group(1) if m else ""
         out["services"] = extract_services(text, vertical)
         out["dm_name"] = extract_dm_name(text, name, description)
         out["emails"] = sorted(set(e.lower() for e in EMAIL_RE.findall(html)
@@ -400,6 +410,54 @@ def is_qatar_landline(phone):
     if len(d) == 8 and d[0] in "4567":
         return d[0] == "4"
     return False
+
+# Bahrain landline filter. Bahrain numbers are +973 + 8 digits. Mobiles
+# start with 3 or 6; landlines start with 1. A Bahrain landline cannot be
+# on WhatsApp, so it is not a WhatsApp candidate. Added Dec 4, 2026
+# (Manama run).
+def is_bahrain_landline(phone):
+    """True if the phone is a Bahrain landline, which cannot be on WhatsApp."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("973") and len(d) == 11:
+        return d[3] == "1"
+    if len(d) == 8 and d[0] in "136":
+        return d[0] == "1"
+    return False
+
+
+# Bahrain toll-free numbers are 800 XXXX (7 digits) / +973 800 XXXX. A
+# toll-free number is not a mobile and cannot be on WhatsApp, so it is
+# treated like a landline. Added Dec 4, 2026 (Manama run).
+def is_bahrain_tollfree(phone):
+    """True if the phone is a Bahrain toll-free number, not a mobile."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("973800") and len(d) == 10:
+        return True
+    if len(d) == 7 and d.startswith("800"):
+        return True
+    return False
+
+
+WA_RE = re.compile(r"(?:wa\.me/|api\.whatsapp\.com/send\?phone=|whatsapp\.com/send\?phone=)(\d{7,15})")
+
+
+def is_landline_number(digits):
+    """True if a digit string is a landline (or toll-free) number in any
+    country the pipeline filters (UAE, Qatar, Bahrain). A wa.me link that
+    carries such a number does NOT confirm WhatsApp: the number cannot be
+    on WhatsApp. Added Dec 4, 2026 (Manama run: three sites link a
+    +973 1... landline on wa.me, and gapcheck + the finder both called
+    them 'confirmed')."""
+    d = re.sub(r"\D", "", digits or "")
+    if not d:
+        return False
+    return (is_uae_landline(d) or is_qatar_landline(d)
+            or is_qatar_tollfree(d) or is_bahrain_landline(d)
+            or is_bahrain_tollfree(d))
 
 def is_uae_landline(phone):
     """True if the phone is a UAE landline, which cannot be on WhatsApp."""
@@ -489,11 +547,18 @@ def score(c, s):
             pts += 10
             gaps.append("no_english_us")
     if s["has_whatsapp"]:
-        pts += 15
+        # A wa.me link that carries a landline number does NOT confirm
+        # WhatsApp (Manama run, Dec 4, 2026: three sites link a +973 1...
+        # landline on wa.me). It scores no WhatsApp point and is a
+        # landline gap, like a landline Maps phone.
+        if is_landline_number(s.get("whatsapp_number")):
+            gaps.append("landline_phone")
+        else:
+            pts += 15
     elif c.get("phone"):
         # A UAE landline is not a WhatsApp number, so it scores no phone point:
         # there is no WhatsApp contact path. Added Dec 2, 2026 (landline filter).
-        if is_uae_landline(c["phone"]) or is_qatar_landline(c["phone"]) or is_qatar_tollfree(c["phone"]):
+        if is_uae_landline(c["phone"]) or is_qatar_landline(c["phone"]) or is_qatar_tollfree(c["phone"]) or is_bahrain_landline(c["phone"]) or is_bahrain_tollfree(c["phone"]):
             gaps.append("landline_phone")
         else:
             pts += 5
@@ -569,9 +634,12 @@ def main():
         # is "landline", not "candidate": it cannot be on WhatsApp, so there is
         # no WhatsApp contact path. Added Dec 2, 2026 (landline filter).
         if c["site"].get("has_whatsapp"):
-            c["whatsapp_status"] = "confirmed"
+            # A wa.me link carrying a landline number is "landline", not
+            # "confirmed" (Manama run, Dec 4, 2026).
+            c["whatsapp_status"] = ("landline" if is_landline_number(c["site"].get("whatsapp_number"))
+                                    else "confirmed")
         elif c.get("phone"):
-            c["whatsapp_status"] = "landline" if (is_uae_landline(c["phone"]) or is_qatar_landline(c["phone"]) or is_qatar_tollfree(c["phone"])) else "candidate"
+            c["whatsapp_status"] = "landline" if (is_uae_landline(c["phone"]) or is_qatar_landline(c["phone"]) or is_qatar_tollfree(c["phone"]) or is_bahrain_landline(c["phone"]) or is_bahrain_tollfree(c["phone"])) else "candidate"
         else:
             c["whatsapp_status"] = "none"
         # The decision-maker name comes from the site (extracted in check_site).

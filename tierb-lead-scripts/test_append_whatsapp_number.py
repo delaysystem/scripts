@@ -32,12 +32,15 @@ def check(label, got, want):
 
 # --- append.whatsapp_number_for_ab: the 8 Al Wakrah AB cases ---
 # (a) finder-confirmed wa.me number with a matching +974 code wins over
-# the landline Maps phone.
-check("nokhba wa.me wins",
+# the landline Maps phone. CORRECTION Dec 4, 2026 (Manama run): the
+# Nokhba wa.me number +974 4413 9000 is itself a Qatar landline (fixed
+# lines begin with 4), so it does NOT win: a wa.me link carrying a
+# landline number never confirms WhatsApp. AB is the landline Maps phone.
+check("nokhba wa.me is a landline, not whatsapp",
       whatsapp_number_for_ab("+97444468444", "confirmed",
                              {"confidence": "confirmed",
                               "whatsapp_e164": "+97444139000"}),
-      ("WhatsApp +97444139000", "confirmed"))
+      ("Phone +97444468444 (landline)", "landline"))
 check("khater wa.me wins",
       whatsapp_number_for_ab("+97444131572", "confirmed",
                              {"confidence": "confirmed",
