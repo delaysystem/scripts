@@ -9,7 +9,7 @@ Run: python3 test_hongkong_landline.py
 import sys
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from gapcheck import is_hongkong_landline as gc_is_hk, is_landline_number as gc_is_landline
+from gapcheck import is_hongkong_landline as gc_is_hk, is_landline_number as gc_is_landline, whatsapp_status_for
 from whatsapp_finder import is_hongkong_landline as wf_is_hk, is_landline_number as wf_is_landline
 from append import _is_hongkong_landline as ap_is_hk, _is_landline_number as ap_is_landline
 
@@ -45,6 +45,26 @@ check("combined landline +85221234567 (append)", ap_is_landline("+85221234567"),
 check("UAE landline still caught (gapcheck)", gc_is_landline("+97161234567"), True)
 check("Qatar landline still caught (gapcheck)", gc_is_landline("+97444123456"), True)
 check("Bahrain landline still caught (gapcheck)", gc_is_landline("+97311234567"), True)
+
+# whatsapp_status_for: a Hong Kong landline phone is "landline", not
+# "candidate". The phone branch missed is_hongkong_landline until the
+# Hong Kong run (Dec 5, 2026) caught it.
+check("HK landline phone is landline status",
+      whatsapp_status_for({"phone": "+85221234567", "site": {}}), "landline")
+check("HK landline phone 3... is landline status",
+      whatsapp_status_for({"phone": "+85231234567", "site": {}}), "landline")
+check("HK mobile phone is candidate status",
+      whatsapp_status_for({"phone": "+85291234567", "site": {}}), "candidate")
+check("HK mobile phone 5... is candidate status",
+      whatsapp_status_for({"phone": "+85251234567", "site": {}}), "candidate")
+check("no phone is none status",
+      whatsapp_status_for({"phone": "", "site": {}}), "none")
+check("wa.me link with HK mobile is confirmed",
+      whatsapp_status_for({"phone": "+85291234567",
+                           "site": {"has_whatsapp": True, "whatsapp_number": "85291234567"}}), "confirmed")
+check("wa.me link with HK landline is landline, not confirmed",
+      whatsapp_status_for({"phone": "+85221234567",
+                           "site": {"has_whatsapp": True, "whatsapp_number": "85221234567"}}), "landline")
 
 if fails:
     print(f"\n{len(fails)} FAILURES:")

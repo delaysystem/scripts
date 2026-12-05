@@ -512,6 +512,30 @@ def is_landline_number(digits):
             or is_qatar_tollfree(d) or is_bahrain_landline(d)
             or is_bahrain_tollfree(d) or is_hongkong_landline(d))
 
+
+def whatsapp_status_for(c):
+    """WhatsApp status for one candidate: confirmed / candidate / landline / none.
+
+    Confirmed means a wa.me link was found on the site; candidate means a
+    phone exists but no wa.me link was found, so whether the number is on
+    WhatsApp is unproven. A landline is "landline", not "candidate": it
+    cannot be on WhatsApp, so there is no WhatsApp contact path. Added
+    Dec 2, 2026 (landline filter). A wa.me link carrying a landline number
+    is "landline", not "confirmed" (Manama run, Dec 4, 2026). The phone
+    branch must check every filtered country, including Hong Kong: the
+    Hong Kong landline was missing here until the Hong Kong run (Dec 5,
+    2026) caught it, so a +852 2... landline was wrongly "candidate".
+    """
+    site = c.get("site", {}) or {}
+    if site.get("has_whatsapp"):
+        return "landline" if is_landline_number(site.get("whatsapp_number")) else "confirmed"
+    if c.get("phone"):
+        return ("landline" if (is_uae_landline(c["phone"]) or is_qatar_landline(c["phone"])
+                               or is_qatar_tollfree(c["phone"]) or is_bahrain_landline(c["phone"])
+                               or is_bahrain_tollfree(c["phone"]) or is_hongkong_landline(c["phone"]))
+                else "candidate")
+    return "none"
+
 def is_uae_landline(phone):
     """True if the phone is a UAE landline, which cannot be on WhatsApp."""
     d = re.sub(r"\D", "", phone or "")
@@ -737,17 +761,7 @@ def main():
         # candidate means a phone exists but no wa.me link was found, so whether
         # the number is on WhatsApp is unproven. Tier A must confirm a candidate
         # number is on WhatsApp before anything is sent to it. A UAE landline
-        # is "landline", not "candidate": it cannot be on WhatsApp, so there is
-        # no WhatsApp contact path. Added Dec 2, 2026 (landline filter).
-        if c["site"].get("has_whatsapp"):
-            # A wa.me link carrying a landline number is "landline", not
-            # "confirmed" (Manama run, Dec 4, 2026).
-            c["whatsapp_status"] = ("landline" if is_landline_number(c["site"].get("whatsapp_number"))
-                                    else "confirmed")
-        elif c.get("phone"):
-            c["whatsapp_status"] = "landline" if (is_uae_landline(c["phone"]) or is_qatar_landline(c["phone"]) or is_qatar_tollfree(c["phone"]) or is_bahrain_landline(c["phone"]) or is_bahrain_tollfree(c["phone"])) else "candidate"
-        else:
-            c["whatsapp_status"] = "none"
+        c["whatsapp_status"] = whatsapp_status_for(c)
         # The decision-maker name comes from the site (extracted in check_site).
         c["dm_name"] = c["site"].get("dm_name")
         # The specific services come from the site (extracted in check_site).
