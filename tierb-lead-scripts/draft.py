@@ -72,6 +72,13 @@ NOUNS = {
     "home": ("visita", "visit", "la visita agendada", "the visit booked"),
     "legal": ("cita", "consultation", "la cita agendada", "the consultation booked"),
     "fitness": ("cita", "session", "la cita agendada", "the session booked"),
+    # New verticals (Dec 5, 2026) for the 450 specific types.
+    "professional": ("cita", "consultation", "la cita agendada", "the consultation booked"),
+    "education": ("clase", "class", "la clase agendada", "the class booked"),
+    "pet": ("cita", "appointment", "la cita agendada", "the appointment booked"),
+    "hospitality": ("reserva", "booking", "la reserva hecha", "the booking made"),
+    "retail": ("cita", "appointment", "la cita agendada", "the appointment booked"),
+    "events": ("reserva", "booking", "la reserva hecha", "the booking made"),
 }
 
 # Problem line per lead. The problem is always "no AI agent", never "nobody

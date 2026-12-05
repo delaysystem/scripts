@@ -11,11 +11,21 @@ into one list for gapcheck.py.
 Usage:
   python3 harvest.py --city Tijuana --location "Tijuana, Baja California, Mexico" --out candidates.json
 
-One local-search call per vertical (up to 6 query variants each). Dedupes by
+One local-search call per 6 queries, batched per vertical. Each vertical runs
+its broad templates plus up to --max-specific (default 12) specific-type
+queries from smb_types.py (the 450 specific SMB types, added Dec 5, 2026),
+rotated by --type-offset so a multi-city run covers all of them. Dedupes by
 place_id, keeps only results in the target city/country, and saves raw candidates.
 Reusable for any city: pass --city/--location and edit VERTICALS if needed.
 """
 import argparse, json, re, subprocess, sys, unicodedata
+
+# The 450 specific SMB types (smb_types.py, added Dec 5, 2026, Joe: "add the
+# 451 types" - the real count is 450; the 451st was a "2026." line in one
+# file's header). Each maps to a parent broad vertical. The specific types are
+# the harvest queries: a specific type finds businesses the broad query misses.
+sys.path.insert(0, __file__.rsplit("/", 1)[0])
+from smb_types import VERTICAL_QUERIES
 
 VERTICALS = {
     "dental": ["dentists in {city}", "dentistas en {city}", "dental clinic {city}", "orthodontist {city}"],
@@ -28,6 +38,14 @@ VERTICALS = {
     "home": ["roofing {city}", "plumbing {city}", "plomero {city}", "hvac {city}", "electrician {city}"],
     "legal": ["immigration lawyer {city}", "abogado {city}", "notario {city}", "law firm {city}"],
     "fitness": ["gym {city}", "gimnasio {city}", "yoga studio {city}", "pilates {city}"],
+    # New broad verticals (Dec 5, 2026) for the specific types that fit none
+    # of the original 10. Each gets broad templates plus its specific types.
+    "professional": ["accountant {city}", "real estate agent {city}", "insurance agent {city}", "financial advisor {city}", "marketing agency {city}", "business consultant {city}"],
+    "education": ["tutoring {city}", "driving school {city}", "music school {city}", "language school {city}", "coding bootcamp {city}"],
+    "pet": ["pet grooming {city}", "pet boarding {city}", "dog trainer {city}", "pet daycare {city}"],
+    "hospitality": ["bed and breakfast {city}", "hostel {city}", "tour operator {city}", "brewery {city}", "winery {city}"],
+    "retail": ["bridal shop {city}", "jeweler {city}", "florist {city}", "tailor {city}", "computer repair {city}"],
+    "events": ["wedding venue {city}", "event planner {city}", "photographer {city}", "banquet hall {city}", "funeral home {city}"],
 }
 
 # Non-Latin names for cities whose Maps locality/region come back in the local
@@ -133,6 +151,7 @@ def is_junk_name(name, city):
     return False
 
 def run_search(queries, location):
+    """One local-search call with up to 6 queries. Returns the results list."""
     cmd = ["/opt/hatch/bin/local-search", "--location", location, "--search-type", "discovery"]
     for q in queries[:6]:
         cmd += ["--query", q]
@@ -147,20 +166,47 @@ def run_search(queries, location):
         return []
     return d.get("results", [])
 
+def run_search_batched(queries, location):
+    """All queries for one vertical, in chunks of 6 (one local-search call per
+    chunk). Added Dec 5, 2026: a vertical now carries its broad templates PLUS
+    its specific-type queries (up to ~77 for home), far more than 6, so the
+    queries are batched and the results merged. A failed chunk is skipped, not
+    fatal: the other chunks still run."""
+    out = []
+    for i in range(0, len(queries), 6):
+        chunk = queries[i:i + 6]
+        out.extend(run_search(chunk, location))
+    return out
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--city", required=True)
     ap.add_argument("--location", required=True, help="e.g. 'Tijuana, Baja California, Mexico'")
     ap.add_argument("--country", default="MX")
     ap.add_argument("--out", required=True)
+    # Specific-type queries per vertical, added Dec 5, 2026. A vertical can
+    # carry up to 77 specific types (home); querying all of them every city
+    # would be ~13 local-search calls for that vertical alone. --max-specific
+    # caps how many specific types are queried per vertical per city (default
+    # 12); --type-offset rotates the slice so a multi-city run covers all of
+    # them (pass city_index * max_specific). The broad templates always run.
+    ap.add_argument("--max-specific", type=int, default=12,
+                    help="specific-type queries per vertical per city (default 12)")
+    ap.add_argument("--type-offset", type=int, default=0,
+                    help="rotate the specific-type slice (default 0)")
     args = ap.parse_args()
 
     seen = {}
     per_vertical = {}
     for vertical, templates in VERTICALS.items():
         queries = [t.format(city=args.city) for t in templates]
-        print(f"[{vertical}] queries: {queries}")
-        results = run_search(queries, args.location)
+        specific = VERTICAL_QUERIES.get(vertical, [])
+        if specific and args.max_specific > 0:
+            start = args.type_offset % len(specific)
+            ordered = specific[start:] + specific[:start]
+            queries += [t.format(city=args.city) for t in ordered[:args.max_specific]]
+        print(f"[{vertical}] queries: {len(queries)} ({len(templates)} broad + {len(queries) - len(templates)} specific)")
+        results = run_search_batched(queries, args.location)
         print(f"[{vertical}] returned {len(results)} places")
         kept = 0
         for res in results:

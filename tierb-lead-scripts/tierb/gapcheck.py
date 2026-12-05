@@ -126,6 +126,29 @@ SERVICES = {
                 ("pilates", "pilates"), ("crossfit", "crossfit"),
                 ("spinning", "spinning"), ("martial arts", "artes marciales"),
                 ("dance", "baile"), ("membership", "membresía")],
+    # New verticals (Dec 5, 2026) for the 450 specific types that fit none of
+    # the original 10.
+    "professional": [("consultation", "consulta"), ("tax preparation", "preparación de impuestos"),
+                     ("bookkeeping", "contabilidad"), ("design", "diseño"),
+                     ("marketing", "marketing"), ("web design", "diseño web"),
+                     ("translation", "traducción"), ("recruiting", "reclutamiento"),
+                     ("coaching", "coaching"), ("audit", "auditoría")],
+    "education": [("tutoring", "tutoría"), ("lessons", "lecciones"),
+                  ("classes", "clases"), ("courses", "cursos"),
+                  ("training", "capacitación"), ("enrollment", "inscripción"),
+                  ("certification", "certificación")],
+    "pet": [("grooming", "estética"), ("boarding", "hospedaje"),
+            ("training", "entrenamiento"), ("daycare", "guardería"),
+            ("sitting", "cuidado")],
+    "hospitality": [("rooms", "habitaciones"), ("tours", "tours"),
+                    ("tastings", "degustaciones"), ("events", "eventos"),
+                    ("booking", "reserva"), ("amenities", "amenidades")],
+    "retail": [("repairs", "reparaciones"), ("fittings", "pruebas"),
+               ("custom orders", "pedidos personalizados"), ("delivery", "entrega"),
+               ("alterations", "arreglos")],
+    "events": [("weddings", "bodas"), ("parties", "fiestas"),
+               ("venue rental", "renta de salón"), ("photography", "fotografía"),
+               ("catering", "catering"), ("planning", "planificación")],
 }
 # Vertical value tier: what a client in this vertical is worth. A dental clinic
 # or a law firm is worth more than a car wash, so the score ranks them higher.
@@ -134,6 +157,11 @@ VERTICAL_VALUE = {
     "dental": 10, "legal": 10, "clinic": 10, "medspa": 10,
     "salon": 5, "veterinary": 5, "auto": 5, "home": 5,
     "restaurant": 0, "fitness": 0,
+    # New verticals (Dec 5, 2026): professional firms pay like legal (+10);
+    # education, pet, and events are mid-value (+5); hospitality and retail
+    # are low-value (+0), like restaurant and fitness.
+    "professional": 10, "education": 5, "pet": 5, "events": 5,
+    "hospitality": 0, "retail": 0,
 }
 
 def extract_dm_name(text, name="", description=""):
@@ -497,14 +525,67 @@ VERTICAL_KEYWORDS = [
                     "canteen", "cafeteria"]),
     ("salon", ["salon", "saloon", "barber", "beauty", "nail", "henna", "ladies"]),
     ("dental", ["dental", "dentist", "orthodont"]),
-    ("veterinary", ["vet", "veterinary", "pet", "animal"]),
+    # pet BEFORE veterinary (Dec 5, 2026): a pet grooming/boarding business must
+    # not be caught by veterinary. "pet" was removed from veterinary's keywords;
+    # veterinary now matches only vet/animal-hospital names.
+    ("pet", ["pet grooming", "pet boarding", "pet daycare", "dog train",
+             "pet sitter", "pet sitters", "mobile pet groom", "pet cremation",
+             "kennel", "pet hotel"]),
+    ("veterinary", ["vet", "veterinary", "animal"]),
     ("clinic", ["clinic", "medical", "polyclinic", "doctor"]),
     ("medspa", ["medspa", "med spa", "aesthetic"]),
     ("legal", ["advocate", "legal", "law", "attorney", "lawyer"]),
     ("auto", ["auto", "car", "motor", "garage"]),
     ("home", ["plumb", "electric", "hvac", "roof", "air condition", "sanitary",
               "hardware", "refrigeration"]),
-    ("fitness", ["gym", "yoga", "fitness", "pilates", "crossfit"]),
+    # fitness BEFORE education (Dec 5, 2026): "personal training" and martial
+    # arts are fitness, not education, and education's "training" wording would
+    # otherwise steal them. Physical-activity schools are fitness too (dance,
+    # martial arts, gymnastics, swimming, horseback, scuba, ski, surf,
+    # sailing, cheerleading); the phrases are specific so a pool builder
+    # ("swimming pool") does not match on bare "swimming".
+    ("fitness", ["gym", "yoga", "fitness", "pilates", "crossfit",
+                 "dance studio", "dance academy", "martial arts",
+                 "swimming school", "gymnastics", "horseback", "scuba",
+                 "ski school", "surf school", "sailing school",
+                 "cheerleading", "boxing", "mma", "spin studio", "barre",
+                 "personal training", "racquetball", "tennis", "pickleball",
+                 "archery", "shooting range", "fencing", "rowing club",
+                 "running club", "triathlon", "aerial"]),
+    # New verticals (Dec 5, 2026) for the 450 specific types.
+    ("professional", ["accountant", "accounting", "tax prepar", "real estate",
+                      "insurance", "financial advisor", "mortgage", "bookkeep",
+                      "consult", "marketing agency", "web design",
+                      "graphic design", "translat", "investigat", "staffing",
+                      "recruit", "payroll", "coach", "architect", "surveyor",
+                      "apprais"]),
+    ("education", ["tutor", "driving school", "music school", "language school",
+                   "coding", "bootcamp", "culinary", "photography school",
+                   "film school", "acting school", "dj school", "daycare",
+                   "childcare", "art school", "cooking school", "test prep",
+                   "flight school", "welding", "bartending", "cpr",
+                   "chess", "robotics", "math academy", "real estate school",
+                   "lifeguard", "phlebotomy", "massage therapy school"]),
+    # hospitality BEFORE events (Dec 5, 2026): a nightclub is a hospitality
+    # venue, not an event service.
+    ("hospitality", ["hotel", "hostel", "bed and breakfast", "resort",
+                     "tour operator", "tour guide", "food tour", "brewery",
+                     "winery", "distillery", "escape room", "bowling",
+                     "campground", "glamping", "nightclub", "yacht charter",
+                     "fishing charter"]),
+    ("events", ["wedding", "venue", "banquet", "event planner", "funeral",
+                "coworking", "photographer", "party rental", "photo booth",
+                "magician", "cemetery", "officiant", "dj service"]),
+    # retail LAST (Dec 5, 2026): "shop" and "store" are generic and appear in
+    # salon ("barber shop") and auto ("auto shop") names, which match earlier.
+    ("retail", ["jewel", "florist", "tailor", "dry clean", "print shop",
+                "bike shop", "bookstore", "antique", "pawn", "bridal",
+                "mattress", "art gallery", "record store", "comic", "nursery",
+                "costume", "furniture store", "toy store", "candy",
+                "butcher", "fish market", "hobby shop", "trophy", "engrav",
+                "upholstery", "clock repair", "picture fram", "screen print",
+                "embroidery", "beauty supply", "wig shop", "bath and body",
+                "perfume", "skincare", "auto parts store", "vending"]),
 ]
 
 def reclassify_vertical(name, current):
