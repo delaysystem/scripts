@@ -45,6 +45,7 @@ CITY_ALIASES = {
     "abu dhabi": ["أبوظبي", "ابوظبي"],
     "doha": ["الدوحة"],
     "al rayyan": ["الريان"],
+    "al wakrah": ["الوكرة"],
 }
 
 def _fold(s):

@@ -77,7 +77,10 @@ def test_build_row_landline_not_labelled_whatsapp():
     # Al Rayyan run, Dec 4, 2026: a landline-only lead kept for its email
     # was appended with AB "WhatsApp +97444...", a landline presented as a
     # WhatsApp number. AB must say Phone (landline) instead; a candidate or
-    # confirmed number still says WhatsApp.
+    # confirmed MOBILE number still says WhatsApp.
+    # Extended Dec 4, 2026 (Al Wakrah run): the landline label applies even
+    # when gapcheck said "candidate" or "confirmed" (its has_whatsapp also
+    # matches share buttons, and the Maps phone itself is a landline).
     lead = _fake_lead()
     lead["phone"] = "+97441473033"
     lead["whatsapp_status"] = "landline"
@@ -86,10 +89,17 @@ def test_build_row_landline_not_labelled_whatsapp():
     assert row[27] == "Phone +97441473033 (landline)", row[27]  # AB
     lead["whatsapp_status"] = "candidate"
     row = append.build_row(lead, 6061)
-    assert row[27] == "WhatsApp +97441473033", row[27]  # AB
+    assert row[27] == "Phone +97441473033 (landline)", row[27]  # AB
     lead["whatsapp_status"] = "confirmed"
     row = append.build_row(lead, 6061)
-    assert row[27] == "WhatsApp +97441473033", row[27]  # AB
+    assert row[27] == "Phone +97441473033 (landline)", row[27]  # AB
+    lead["phone"] = "+97455123456"
+    lead["whatsapp_status"] = "candidate"
+    row = append.build_row(lead, 6061)
+    assert row[27] == "WhatsApp +97455123456", row[27]  # AB
+    lead["whatsapp_status"] = "confirmed"
+    row = append.build_row(lead, 6061)
+    assert row[27] == "WhatsApp +97455123456", row[27]  # AB
 
 
 TESTS = [test_set_run_date, test_build_row_stamps_run_date,

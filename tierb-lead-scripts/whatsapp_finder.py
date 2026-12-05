@@ -50,6 +50,22 @@ def is_uae_landline(phone):
         return d[1] != "5"
     return False
 
+# Qatar toll-free numbers are 800 XXXX (7 digits) / +974 800 XXXX. A
+# toll-free number is not a mobile and cannot be on WhatsApp, so it is
+# treated like a landline. Added Dec 4, 2026 (Al Wakrah run: Medfort She
+# Clinics' only phone is +974 800 5566).
+def is_qatar_tollfree(phone):
+    """True if the phone is a Qatar toll-free number, not a mobile."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("974800") and len(d) == 10:
+        return True
+    if len(d) == 7 and d.startswith("800"):
+        return True
+    return False
+
+
 # Qatar landline filter. Qatar numbers are +974 + 8 digits. Mobiles start
 # with 5, 6, or 7; landlines start with 4. A Qatar landline cannot be on
 # WhatsApp, so it is not a WhatsApp candidate. Added Dec 4, 2026 (Doha run).
@@ -79,6 +95,14 @@ def normalize_phone(phone, country="MX"):
     if d.startswith("1") and len(d) == 11:
         return d                       # US/CA
     if len(d) == 10:
+        # A 10-digit string that already starts with a calling code (974
+        # Qatar, 971 UAE) is a short number for that country, e.g. a
+        # toll-free number, not a local number missing its code: never
+        # prepend another country's prefix. Added Dec 4, 2026 (Al Wakrah
+        # run: +974 800 5566, a Qatar toll-free number, became a fake
+        # Mexican +52 1 number).
+        if d.startswith(("974", "971")):
+            return ""
         return ("521" if country in ("MX", "Mexico") else "1") + d
     return d
 
@@ -121,17 +145,19 @@ def find_for_lead(lead):
                 "website": website, "whatsapp_e164": e164(wa_digits),
                 "whatsapp_digits": wa_digits, "confidence": "confirmed",
                 "source": source, "wa_me_url": f"https://wa.me/{wa_digits}"}
+    # A UAE/Qatar landline (or Qatar toll-free number) is not a WhatsApp
+    # number, so it is not a candidate. It is recorded as "landline" with
+    # no WhatsApp number, so nothing downstream treats it as a WhatsApp
+    # contact path. Checked before normalize_phone: a toll-free number
+    # normalizes to "" (unusable), so the check must not depend on cand.
+    if is_uae_landline(phone) or is_qatar_landline(phone) or is_qatar_tollfree(phone):
+        return {"name": name, "place_id": lead.get("place_id", ""), "phone": phone,
+                "website": website, "whatsapp_e164": "", "whatsapp_digits": "",
+                "confidence": "landline",
+                "source": "landline number, not on WhatsApp",
+                "wa_me_url": ""}
     cand = normalize_phone(phone)
     if cand:
-        # A UAE/Qatar landline is not a WhatsApp number, so it is not a candidate.
-        # It is recorded as "landline" with no WhatsApp number, so nothing
-        # downstream treats it as a WhatsApp contact path.
-        if is_uae_landline(phone) or is_qatar_landline(phone):
-            return {"name": name, "place_id": lead.get("place_id", ""), "phone": phone,
-                    "website": website, "whatsapp_e164": "", "whatsapp_digits": "",
-                    "confidence": "landline",
-                    "source": "landline number, not on WhatsApp",
-                    "wa_me_url": ""}
         return {"name": name, "place_id": lead.get("place_id", ""), "phone": phone,
                 "website": website, "whatsapp_e164": e164(cand),
                 "whatsapp_digits": cand, "confidence": "candidate",

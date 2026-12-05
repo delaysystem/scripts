@@ -108,6 +108,81 @@ def set_run_date(run_date):
     AD = f"ultra-marathon v1 - tier B {CITY} ({DISC})"
 
 
+def _digits(s):
+    return re.sub(r"\D", "", s or "")
+
+
+def _is_qatar_landline(phone):
+    """True for a Qatar landline: +974 + 8 digits starting with 4, or a
+    local 8-digit number starting with 4. Mirrors gapcheck/whatsapp_finder."""
+    d = _digits(phone)
+    return (d.startswith("974") and len(d) == 11 and d[3] == "4") or \
+        (len(d) == 8 and d.startswith("4"))
+
+
+def _is_uae_landline(phone):
+    """True for a UAE landline: +971 + 9 digits starting with 2/3/4/6/7/9,
+    or a local 9-digit number starting with one of those."""
+    d = _digits(phone)
+    return (d.startswith("971") and len(d) == 12 and d[3] in "234679") or \
+        (len(d) == 9 and d[0] in "234679")
+
+
+_KNOWN_CCS = ("974", "971", "966", "965", "968", "973", "962", "961",
+              "234", "254", "52", "44", "33", "49", "31", "34", "61",
+              "91", "63", "62", "81", "82", "55", "27", "20", "1")
+
+
+def _country_code(digits):
+    """Calling code of an international digit string, or None when unknown."""
+    for cc in _KNOWN_CCS:
+        if digits.startswith(cc):
+            return cc
+    return None
+
+
+def whatsapp_number_for_ab(phone, wa_status, finder):
+    """Return (ab_text, effective_wa_status) for column AB.
+
+    finder is the whatsapp_finder result for this lead ({} when the finder
+    was not run or has no record for the lead). Added Dec 4, 2026 (Al
+    Wakrah run): append.py used to build AB from the Maps phone plus
+    gapcheck's whatsapp_status and never consulted the finder, so a lead
+    whose site has a wa.me link (gapcheck "confirmed") got its Maps phone
+    labelled "WhatsApp ..." even when that phone is a Qatar landline
+    (+974 4...) and the site's real wa.me number is a different number.
+    - A finder-confirmed wa.me number whose country code matches the Maps
+      phone's wins: it is the business's real WhatsApp number.
+    - A finder-confirmed number from a DIFFERENT country code (a wa.me link
+      from a mismatched site, e.g. +506 on a Qatar lead) is ignored.
+    - A landline Maps phone with no usable confirmed number is labelled
+      "Phone ... (landline)", never "WhatsApp ...".
+    """
+    fconf = (finder or {}).get("confidence", "")
+    fe164 = (finder or {}).get("whatsapp_e164", "")
+    fdig = _digits(fe164)
+    pdig = _digits(phone)
+    if fconf == "confirmed" and fdig:
+        pcc = _country_code(pdig)
+        fcc = _country_code(fdig)
+        # The finder number is trusted only when its country code is known
+        # and matches the Maps phone's (or the Maps phone has no known
+        # code). An unrecognized code (a malformed wa.me link, or a number
+        # from a mismatched site's country) is never trusted.
+        if fcc is not None and (pcc is None or pcc == fcc):
+            return f"WhatsApp {fe164}", "confirmed"
+        # Unknown or different country code: the wa.me link came from a
+        # mismatched site or is malformed. Ignore it; fall through to the
+        # landline/candidate logic.
+    if fconf == "landline" or wa_status == "landline":
+        return (f"Phone {phone} (landline)", "landline") if phone else ("", "landline")
+    if phone and (_is_qatar_landline(phone) or _is_uae_landline(phone)):
+        return f"Phone {phone} (landline)", "landline"
+    if phone:
+        return f"WhatsApp {phone}", wa_status
+    return "", wa_status
+
+
 def build_row(r, sheet_row):
     site = r.get("site", {}) or {}
     vertical = r.get("vertical", "clinic")
@@ -152,16 +227,18 @@ def build_row(r, sheet_row):
     # on WhatsApp is unproven. Tier A must confirm a candidate number before
     # anything is sent to it.
     wa_status = r.get("whatsapp_status", "candidate" if phone else "none")
+    # The AB number and the effective status come from
+    # whatsapp_number_for_ab, which consults the finder result attached by
+    # main(): a finder-confirmed wa.me number wins over the Maps phone, and
+    # a landline Maps phone is labelled "Phone ... (landline)" even when
+    # gapcheck said "confirmed" (its has_whatsapp also matches share
+    # buttons). Added Dec 4, 2026 (Al Wakrah run: 8 appended rows carried a
+    # landline Maps phone, or the wrong number, labelled "WhatsApp ...").
+    alt, wa_status = whatsapp_number_for_ab(phone, wa_status, r.get("_finder"))
     notes = (f"Tier B (ultra-marathon pilot): gap found by scripted website check {RUN_LABEL}, "
              f"not a live browser visit. WhatsApp number {wa_status}; verify live before sending. "
              f"Fetch: {fetch}. English ratio: {site.get('english_ratio')}. "
              f"A/B variant: {r.get('draft_variant', 'A')}.")
-    # A landline is not a WhatsApp number: a landline-only lead kept for its
-    # email must not have its number labelled WhatsApp in AB. Added Dec 4,
-    # 2026 (Al Rayyan run: 4 appended rows carried "WhatsApp +97444..." for
-    # +974 4 landlines, because the email exception kept them in the batch).
-    alt = ((f"Phone {phone} (landline)" if wa_status == "landline"
-            else f"WhatsApp {phone}") if phone else "")
     all_alt = "; ".join(x for x in [f"Phone {phone}" if phone else "",
                                      f"Email {emails[0]}" if emails else "",
                                      f"Social: {social}" if social else ""] if x)
@@ -190,6 +267,11 @@ def main():
                     help="outreach channel for this city (WhatsApp for MX/UAE, SMS for US)")
     ap.add_argument("--date", default=date.today().isoformat(),
                     help="run date YYYY-MM-DD; sets discovery date, follow-up (+3 days), AD stamp (default: today)")
+    ap.add_argument("--whatsapp", default=None,
+                    help="whatsapp_finder output JSON; when given, the AB number "
+                         "uses the finder-confirmed wa.me number and a landline "
+                         "Maps phone is labelled as a landline (Al Wakrah fix, "
+                         "Dec 4, 2026)")
     args = ap.parse_args()
     # Set the city-specific constants from the flags, so a multi-city run does
     # not need a hand edit of this file per city. Added Dec 2, 2026 for the
@@ -204,6 +286,22 @@ def main():
     AE_FORMULA = AE_FORMULA.replace("Sharjah", CITY)
     data = json.load(open(args.inp))
     crm = json.load(open(args.crm))
+    # Attach whatsapp_finder results (by place_id) so build_row can use the
+    # finder-confirmed wa.me number for AB, and upgrade each row's status to
+    # the effective one (a finder landline makes the existing landline skip
+    # rule apply even when gapcheck said "confirmed"). Added Dec 4, 2026
+    # (Al Wakrah run).
+    finder_by_pid = {}
+    if args.whatsapp:
+        for fr in json.load(open(args.whatsapp)).get("results", []):
+            finder_by_pid[fr.get("place_id", "")] = fr
+        for r in data["rows"]:
+            r["_finder"] = finder_by_pid.get(r.get("place_id", ""), {})
+            _ab, _eff = whatsapp_number_for_ab(
+                r.get("phone", ""),
+                r.get("whatsapp_status", "candidate" if r.get("phone") else "none"),
+                r["_finder"])
+            r["whatsapp_status"] = _eff
     FIRST_ROW = first_free_row()
     print(f"first free sheet row: {FIRST_ROW}")
     names = set(crm.get("names", []))

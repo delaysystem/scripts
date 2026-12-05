@@ -35,6 +35,12 @@ check("rayyan arabic locality", city_matches("Al Rayyan", "الريان", "ال�
 check("rayyan latin locality", city_matches("Al Rayyan", "Al Rayyan", "Al Rayyan"), True)
 check("doha arabic rejected for rayyan", city_matches("Al Rayyan", "الدوحة", "الدوحة"), False)
 check("wakrah arabic rejected for rayyan", city_matches("Al Rayyan", "الوكرة", "الوكرة"), False)
+# Al Wakrah run, Dec 4, 2026: its own Arabic alias is accepted; Doha's and
+# Al Rayyan's are rejected for Al Wakrah, so no other city's rows leak in.
+check("wakrah arabic locality", city_matches("Al Wakrah", "الوكرة", "الوكرة"), True)
+check("wakrah latin locality", city_matches("Al Wakrah", "Al Wakrah", "Al Wakrah"), True)
+check("doha arabic rejected for wakrah", city_matches("Al Wakrah", "الدوحة", "الدوحة"), False)
+check("rayyan arabic rejected for wakrah", city_matches("Al Wakrah", "الريان", "الريان"), False)
 
 # Qatar landline: +974 4xxx xxxx (8 digits after code) and local 4xxxxxxx.
 for fn in (is_qatar_landline, gc_is_qatar_landline):

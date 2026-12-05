@@ -267,6 +267,10 @@ def test_dm_doha_chrome_rejected():
         # Al Rayyan audit, Dec 4, 2026: "Hi Dr. Follow" and "Hi Dr. Chairman".
         "Dr. Follow us on Instagram",
         "Dr. Chairman of the board",
+        # Al Wakrah audit, Dec 4, 2026: "Hi Luxury", "Hi Tel", "Hi Master".
+        "Contact Luxury salon services",
+        "Contact Tel 44123456",
+        "Master trainer at the gym",
     ]
     for t in junk_texts:
         got = extract_dm_name(t, "", "")

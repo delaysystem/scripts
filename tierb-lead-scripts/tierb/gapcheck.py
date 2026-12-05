@@ -215,7 +215,12 @@ def extract_dm_name(text, name="", description=""):
                     "message", "plus", "hot", "effective", "qatari",
                     # Al Rayyan audit, Dec 4, 2026: "Hi Dr. Follow" (site
                     # "Follow us" chrome) and "Hi Dr. Chairman" (a role word).
-                    "follow", "chairman"}
+                    "follow", "chairman",
+                    # Al Wakrah audit, Dec 4, 2026: "Hi Luxury" (Aadhira
+                    # Beauty Salon site chrome), "Hi Tel" (Kings Dental
+                    # Center "Tel:" label), "Hi Master" (Alpha Tigers
+                    # "Master" title). None is a person's name.
+                    "luxury", "tel", "master"}
     def _is_business_word(w):
         # A business-type word, singular or plural ("Clinics" is a clinic).
         lw = w.lower()
@@ -370,6 +375,21 @@ def check_site(url, vertical="", name="", description=""):
 # Qatar landline filter. Qatar numbers are +974 + 8 digits. Mobiles start
 # with 5, 6, or 7; landlines start with 4. A Qatar landline cannot be on
 # WhatsApp, so it is not a WhatsApp candidate. Added Dec 4, 2026 (Doha run).
+# Qatar toll-free numbers are 800 XXXX (7 digits) / +974 800 XXXX. A
+# toll-free number is not a mobile and cannot be on WhatsApp, so it is
+# treated like a landline. Added Dec 4, 2026 (Al Wakrah run: Medfort She
+# Clinics' only phone is +974 800 5566).
+def is_qatar_tollfree(phone):
+    """True if the phone is a Qatar toll-free number, not a mobile."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("974800") and len(d) == 10:
+        return True
+    if len(d) == 7 and d.startswith("800"):
+        return True
+    return False
+
 def is_qatar_landline(phone):
     """True if the phone is a Qatar landline, which cannot be on WhatsApp."""
     d = re.sub(r"\D", "", phone or "")
@@ -473,7 +493,7 @@ def score(c, s):
     elif c.get("phone"):
         # A UAE landline is not a WhatsApp number, so it scores no phone point:
         # there is no WhatsApp contact path. Added Dec 2, 2026 (landline filter).
-        if is_uae_landline(c["phone"]) or is_qatar_landline(c["phone"]):
+        if is_uae_landline(c["phone"]) or is_qatar_landline(c["phone"]) or is_qatar_tollfree(c["phone"]):
             gaps.append("landline_phone")
         else:
             pts += 5
@@ -551,7 +571,7 @@ def main():
         if c["site"].get("has_whatsapp"):
             c["whatsapp_status"] = "confirmed"
         elif c.get("phone"):
-            c["whatsapp_status"] = "landline" if (is_uae_landline(c["phone"]) or is_qatar_landline(c["phone"])) else "candidate"
+            c["whatsapp_status"] = "landline" if (is_uae_landline(c["phone"]) or is_qatar_landline(c["phone"]) or is_qatar_tollfree(c["phone"])) else "candidate"
         else:
             c["whatsapp_status"] = "none"
         # The decision-maker name comes from the site (extracted in check_site).
