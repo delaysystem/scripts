@@ -198,34 +198,6 @@ def test_render_doc_escapes_pipe_in_draft():
     assert "option A \\| option B" in doc
 
 
-TESTS = [test_phone_parse, test_phone_prefers_mobile_over_landline,
-         test_local_number_is_skipped, test_city_match, test_compile_leads_filters,
-         test_phone_fallback_ac, test_batches,
-         test_render_doc_has_no_ai_agent_check,
-         test_high_tierb_included_without_live_check,
-         test_medium_low_tierb_excluded_without_live_check,
-         test_verified_low_included,
-         test_render_doc_has_video_followup,
-         test_render_doc_carries_draft_verbatim,
-         test_render_doc_escapes_pipe_in_draft]
-
-
-def main():
-    failed = 0
-    for t in TESTS:
-        try:
-            t()
-            print("PASS %s" % t.__name__)
-        except AssertionError as e:
-            failed += 1
-            print("FAIL %s: %s" % (t.__name__, e))
-    print("%d/%d tests passed" % (len(TESTS) - failed, len(TESTS)))
-    return 1 if failed else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
-
 
 def test_ab_phone_strips_trailing_label_paren():
     # The AB field "Phone +85228666289 (landline)" used to match
@@ -278,3 +250,36 @@ def test_landline_in_ab_mobile_in_ac_uses_mobile():
     assert len(leads) == 1
     assert leads[0]["phone"] == "+85268220909"
     assert skipped == []
+
+TESTS = [test_phone_parse, test_phone_prefers_mobile_over_landline,
+         test_local_number_is_skipped, test_city_match, test_compile_leads_filters,
+         test_phone_fallback_ac, test_batches,
+         test_render_doc_has_no_ai_agent_check,
+         test_high_tierb_included_without_live_check,
+         test_medium_low_tierb_excluded_without_live_check,
+         test_verified_low_included,
+         test_render_doc_has_video_followup,
+         test_render_doc_carries_draft_verbatim,
+         test_render_doc_escapes_pipe_in_draft,
+         test_ab_phone_strips_trailing_label_paren,
+         test_is_landline_number,
+         test_landline_only_lead_skipped,
+         test_landline_in_ab_mobile_in_ac_uses_mobile]
+
+
+def main():
+    failed = 0
+    for t in TESTS:
+        try:
+            t()
+            print("PASS %s" % t.__name__)
+        except AssertionError as e:
+            failed += 1
+            print("FAIL %s: %s" % (t.__name__, e))
+    print("%d/%d tests passed" % (len(TESTS) - failed, len(TESTS)))
+    return 1 if failed else 0
+
+
+
+if __name__ == "__main__":
+    sys.exit(main())

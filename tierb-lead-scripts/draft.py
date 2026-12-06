@@ -215,16 +215,58 @@ def clean_name(name):
     # Drop a leading article so the 4-word cap keeps the real name, not "The ... San".
     while words and words[0].lower() in ("the", "el", "la", "los", "las"):
         words = words[1:]
+    # Drop a leading token with no letters or digits (a Maps badge like the
+    # checkmark in "✅ Singapore TV Repair"). Added Dec 5, 2026 (Singapore
+    # run: the badge reached the sheet name and the draft greeting).
+    while words and not any(c.isalnum() for c in words[0]):
+        words = words[1:]
     if len(words) > 4:
         words = words[:4]
     while words and words[-1].lower() in DANGLING_WORDS:
         words = words[:-1]
-    # Strip a trailing dangling punctuation mark left by the cap ("(", "-", ",", ".").
-    # A cut can also leave a word like "(Main" (an opening paren attached to the
-    # next word); that fragment is dropped too.
-    while words and (words[-1] in ("(", ")", "-", ",", ".", "–", "—") or words[-1].startswith("(")):
+    # Strip a trailing dangling punctuation mark left by the cap ("(", "-",
+    # ",", ".", "@"). A cut can also leave a word like "(Main" (an opening
+    # paren attached to the next word); that fragment is dropped too.
+    # "@" added Dec 5, 2026 (Singapore run: "Cedar Endocrine Clinic @"
+    # kept a dangling @ from "... @ Orchard Mount Elizabeth Hospital").
+    while words and (words[-1] in ("(", ")", "-", ",", ".", "–", "—", "@") or words[-1].startswith("(")):
         words = words[:-1]
     return " ".join(words) or name
+
+# Words that are never a person's name: platform names and website UI labels
+# that the harvest can scrape into dm_name by mistake. Dec 5, 2026 (Hong Kong
+# send): "Google" (the platform name), "Cart", "Enter", "Like" (button labels)
+# and "Hong" (first word of "Hong Kong Canine") all reached drafts as
+# greetings ("Hi Google,"). A DM name whose tokens hit this list, or that is a
+# prefix of the business name, is treated as no DM name, so the draft falls
+# back to "Hi team at {name},". A false rejection only costs the personal
+# greeting; a false acceptance ships an embarrassing one.
+DM_NAME_BLOCKLIST = {
+    "google", "facebook", "instagram", "whatsapp", "twitter", "linkedin",
+    "youtube", "tiktok", "yelp", "tripadvisor", "maps", "map",
+    "cart", "checkout", "shop", "store", "menu", "home", "search",
+    "login", "signin", "sign", "register", "subscribe", "follow",
+    "enter", "like", "share", "book", "booking", "call", "email",
+    "contact", "about", "services", "more", "next", "back", "close",
+    "open", "closed", "view", "all", "new", "skip", "accept", "cookies",
+    "privacy", "terms", "directions", "reviews", "photos", "videos",
+    "website", "online", "welcome", "hello", "hi",
+}
+
+def valid_dm_name(dm, business_name=""):
+    """True when dm is a plausible decision-maker name. Rejects blocklist
+    tokens and a name that is just the start of the business name (a scrape
+    fragment, e.g. "Hong" or "Hong Kong" from "Hong Kong Canine")."""
+    if not dm or not str(dm).strip():
+        return False
+    dm = str(dm).strip()
+    tokens = [t.lower().strip(",.") for t in dm.split()]
+    if any(t in DM_NAME_BLOCKLIST for t in tokens):
+        return False
+    bn = str(business_name or "").strip().lower()
+    if bn and bn.startswith(dm.lower()):
+        return False
+    return True
 
 def build(c, channel=None, variant="A", lang=None):
     """Build one draft. lang forces the draft language ("en"/"es"); when None
@@ -287,6 +329,11 @@ def build(c, channel=None, variant="A", lang=None):
     # "Hola Sarah,"); otherwise the standard team greeting. Added Dec 2, 2026
     # (critique fix: every draft opened "Hi team at" because no DM was found).
     dm = c.get("dm_name")
+    # A scraped word is not a person (Dec 5, 2026: "Google", "Cart", "Enter",
+    # "Like", "Hong" all reached drafts as greetings). Fall back to the team
+    # greeting when the DM name fails the check.
+    if not valid_dm_name(dm, name):
+        dm = None
     def greeting_en(nm):
         return f"Hi {dm}," if dm else f"Hi team at {nm},"
     def greeting_es(nm):
@@ -362,6 +409,8 @@ def build_followup(c, touch, channel=None, lang=None, variant="A"):
     t3_ch_es = T3_CHANNEL_ES.get(ch, T3_CHANNEL_ES["whatsapp"])
     name = clean_name(c.get("name", "").strip())
     dm = c.get("dm_name")
+    if not valid_dm_name(dm, name):
+        dm = None
     if lang is None:
         lang = c.get("draft_lang", "en")
     english = (lang == "en")
