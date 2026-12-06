@@ -247,7 +247,11 @@ def main():
                 fix(r, "draft", "SMS draft mentions WhatsApp")
             if "a appointment" in draft.lower():
                 fix(r, "draft", "draft says 'a appointment'")
-            if any(w in draft.lower() for w in SPANISH_WORDS):
+            # Spanish words must match as WHOLE words, not substrings:
+            # the substring check flagged "Nicholas" because it contains
+            # "hola" (N-i-c-hola-s). Fixed Dec 5, 2026 (Melbourne audit).
+            _draft_words = set(re.findall(r"[a-záéíóúñ]+", draft.lower()))
+            if any(w.strip(",") in _draft_words for w in SPANISH_WORDS):
                 fix(r, "draft", "English draft contains Spanish words")
         # DM name: a chrome/generic word, not a person's name. Strip a
         # leading "Dr." first: "Dr." is a title, and "dr" is in the chrome

@@ -450,7 +450,65 @@ def extract_dm_name(text, name="", description=""):
                     "employment", "diamond", "give", "dare", "day",
                     "customer", "details", "excellence", "when", "drawing",
                     "whakap", "whakapapa", "clear", "bird", "copyrights",
-                    "security"}
+                    "security",
+                    # Sydney audit, Dec 5, 2026 (19-city run): the DM
+                    # extractor greeted site-chrome/role/generic words
+                    # on 40 appended rows ("Hi Media", "Hi How",
+                    # "Hi Sydney" x8, "Hi Individuals", "Hi Dr. Aligners",
+                    # "Hi Neck", "Hi Family", "Hi Dr. Vasectomy",
+                    # "Hi Dr. Immunology", "Hi Dr. Female",
+                    # "Hi Dr. Gastroenterology", "Hi Dr. From", "Hi Tree",
+                    # "Hi Tatler", "Hi Dr. Specialise", "Hi Repairs",
+                    # "Hi Forms", "Hi Bookings", "Hi Adult", "Hi Dr. Adj",
+                    # "Hi Dr. Sydney", "Hi Exclusive", "Hi Weekly",
+                    # "Hi Qualified", "Hi Ethos", "Hi Retractable",
+                    # "Hi Dr. Managing", "Hi Tax", "Hi Dr. Bankstown",
+                    # "Hi Michelin", "Hi Current", "Hi Best", "Hi Bridal").
+                    # None is a person's name.
+                    "sydney", "individuals", "aligners", "neck", "family",
+                    "tree", "tatler", "vasectomy", "immunology", "female",
+                    "gastroenterology", "from", "specialise", "repairs",
+                    "forms", "bookings", "adult", "adj", "exclusive",
+                    "weekly", "qualified", "ethos", "retractable",
+                    "managing", "tax", "bankstown", "michelin", "current",
+                    "best", "bridal",
+                    # Melbourne audit, Dec 5, 2026 (19-city run): the DM
+                    # extractor greeted site-chrome/role/generic words
+                    # on 32 appended rows ("Hi Details", "Hi Meet",
+                    # "Hi Memberships", "Hi Residential", "Hi Family",
+                    # "Hi Why", "Hi Any", "Hi Dr. Growth", "Hi Referrers",
+                    # "Hi Providing", "Hi Foundations", "Hi Adelaide",
+                    # "Hi Unfairly", "Hi Connect", "Hi Mandarin",
+                    # "Hi Bounce", "Hi Rooms", "Hi Dr. Melbourne",
+                    # "Hi Dr. Curtain", "Hi Recommended", "Hi Available",
+                    # "Hi Frosted", "Hi Caravan", "Hi Milano", "Hi Have",
+                    # "Hi Dr. Medico", "Hi Customised", "Hi Dr. Melanoma",
+                    # "Hi Australia" x2, "Hi Upholstery", "Hi Level").
+                    # None is a person's name.
+                    "any", "growth", "referrers", "providing",
+                    "foundations", "adelaide", "unfairly", "connect",
+                    "mandarin", "bounce", "rooms", "melbourne", "curtain",
+                    "recommended", "available", "frosted", "caravan",
+                    "milano", "have", "medico", "customised", "melanoma",
+                    "australia", "upholstery", "level",
+                    # Brisbane audit, Dec 5, 2026 (19-city run): the DM
+                    # extractor greeted site-chrome/role/generic words
+                    # on 33 appended rows ("Hi Bookings", "Hi Transcen",
+                    # "Hi Brisbane" x5, "Hi Eat", "Hi Ph", "Hi La",
+                    # "Hi Complimentary", "Hi Need", "Hi Right",
+                    # "Hi Dr. Surgical", "Hi North", "Hi Shogun",
+                    # "Hi Drop", "Hi Dr. Patient", "Hi Dr. Oral",
+                    # "Hi Dr. Brisbane", "Hi Juniors", "Hi Bizum",
+                    # "Hi Browse", "Hi Feel", "Hi Bar", "Hi Inspections",
+                    # "Hi Icon", "Hi Criminal", "Hi International",
+                    # "Hi Winter", "Hi Commercial", "Hi Flooring",
+                    # "Hi Back"). None is a person's name.
+                    "transcen", "brisbane", "eat", "ph", "la",
+                    "complimentary", "need", "right", "surgical",
+                    "north", "shogun", "drop", "patient", "oral",
+                    "juniors", "bizum", "browse", "feel", "bar",
+                    "inspections", "icon", "criminal", "international",
+                    "winter", "commercial", "flooring", "back"}
     def _is_business_word(w):
         # A business-type word, singular or plural ("Clinics" is a clinic).
         lw = w.lower()
