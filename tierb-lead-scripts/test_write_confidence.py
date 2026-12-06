@@ -38,8 +38,11 @@ CRM = {"names": [], "websites": [], "phones": []}
 # A row gapcheck called "confirmed" (wa.me link on the site) whose finder
 # result is "landline" (the site links its +65 6... landline on wa.me):
 # append.py upgrades it to landline and skips it (no email). The replay
-# must skip it too when given the finder map.
-divergent = row("Little Island Brewing", "p1", "+6563864365", "confirmed")
+# must skip it too when given the finder map. The Maps phone is a mobile
+# (+65 8...): the row is skipped only because of the finder result, so a
+# later row sharing that phone tests the batch dedupe, not the landline
+# filter (a landline Maps phone is skipped by append.py on its own).
+divergent = row("Little Island Brewing", "p1", "+6581234567", "confirmed")
 finder = {"p1": {"place_id": "p1", "confidence": "landline",
                  "source": "landline number, not on WhatsApp"}}
 check("finder-landline row skipped by replay (with finder map)",
@@ -59,7 +62,7 @@ check("finder-landline row with email is kept",
 # its phone is not in the batch set, so a later row sharing that phone
 # is kept (append.py's behaviour). Without the upgrade the later row
 # would be dropped as a batch duplicate.
-later = row("Jeansfix", "p3", "+6563864365", "candidate")
+later = row("Jeansfix", "p3", "+6581234567", "candidate")
 kept = replay_kept([dict(divergent), dict(later)], CRM, finder)
 check("later row sharing the skipped row's phone is kept",
       [r["name"] for r in kept], ["Jeansfix"])

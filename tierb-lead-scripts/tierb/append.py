@@ -153,9 +153,58 @@ def _is_singapore_landline(phone):
         (len(d) == 8 and d[0] == "6")
 
 
+def _is_australia_landline(phone):
+    """True for an Australian landline: +61 + 9 digits starting with 2/3/7/8,
+    or a local 10-digit number starting with 02/03/07/08. Mobiles start with
+    4. Added Dec 5, 2026 (19-city run). Mirrors gapcheck/whatsapp_finder."""
+    d = _digits(phone)
+    return (d.startswith("61") and len(d) == 11 and d[2] in "2378") or \
+        (len(d) == 10 and d[0] == "0" and d[1] in "2378")
+
+
+def _is_uk_landline(phone):
+    """True for a UK landline: +44 + 10 digits starting with 1 or 2, or a
+    local 11-digit number starting with 01 or 02. Mobiles start with 7.
+    Added Dec 5, 2026 (19-city run). Mirrors gapcheck/whatsapp_finder."""
+    d = _digits(phone)
+    return (d.startswith("44") and len(d) == 12 and d[2] in "12") or \
+        (len(d) == 11 and d[0] == "0" and d[1] in "12")
+
+
+def _is_newzealand_landline(phone):
+    """True for a New Zealand landline: +64 + 8 or 9 digits starting with
+    3/4/6/7/9, or a local 9-10 digit number starting with 03/04/06/07/09.
+    Mobiles start with 2. Added Dec 5, 2026 (19-city run).
+    Mirrors gapcheck/whatsapp_finder."""
+    d = _digits(phone)
+    return (d.startswith("64") and len(d) in (10, 11) and d[2] in "34679") or \
+        (len(d) in (9, 10) and d[0] == "0" and d[1] in "34679")
+
+
+def _is_malaysia_landline(phone):
+    """True for a Malaysian landline: +60 + 9 or 10 digits starting with
+    3/4/5/6/7/8/9, or a local 9-11 digit number starting with 03-09.
+    Mobiles start with 1. Added Dec 5, 2026 (19-city run).
+    Mirrors gapcheck/whatsapp_finder."""
+    d = _digits(phone)
+    return (d.startswith("60") and len(d) in (10, 11, 12) and d[2] in "3456789") or \
+        (len(d) in (9, 10, 11) and d[0] == "0" and d[1] in "3456789")
+
+
+def _is_southafrica_landline(phone):
+    """True for a South African landline: +27 + 9 digits starting with
+    1/2/3/4/5, or a local 10-digit number starting with 01/02/03/04/05.
+    Mobiles start with 6/7/8. Added Dec 5, 2026 (19-city run).
+    Mirrors gapcheck/whatsapp_finder."""
+    d = _digits(phone)
+    return (d.startswith("27") and len(d) == 11 and d[2] in "12345") or \
+        (len(d) == 10 and d[0] == "0" and d[1] in "12345")
+
+
 def _is_landline_number(digits):
     """True if a digit string is a landline (or toll-free) number in any
-    country the pipeline filters (UAE, Qatar, Bahrain, Hong Kong, Singapore). Defense in depth
+    country the pipeline filters (UAE, Qatar, Bahrain, Hong Kong, Singapore,
+    Australia, UK, New Zealand, Malaysia, South Africa). Defense in depth
     for whatsapp_number_for_ab: a finder-confirmed wa.me number that is
     itself a landline must never be labelled 'WhatsApp ...'. Added
     Dec 4, 2026 (Manama run: three sites link a +973 1... landline
@@ -168,7 +217,9 @@ def _is_landline_number(digits):
         return True
     return (_is_qatar_landline(d) or _is_uae_landline(d)
             or _is_bahrain_landline(d) or _is_hongkong_landline(d)
-            or _is_singapore_landline(d))
+            or _is_singapore_landline(d) or _is_australia_landline(d)
+            or _is_uk_landline(d) or _is_newzealand_landline(d)
+            or _is_malaysia_landline(d) or _is_southafrica_landline(d))
 
 
 def _is_uae_landline(phone):
@@ -232,7 +283,7 @@ def whatsapp_number_for_ab(phone, wa_status, finder):
         # landline/candidate logic.
     if fconf == "landline" or wa_status == "landline":
         return (f"Phone {phone} (landline)", "landline") if phone else ("", "landline")
-    if phone and (_is_qatar_landline(phone) or _is_uae_landline(phone) or _is_bahrain_landline(phone)):
+    if phone and (_is_qatar_landline(phone) or _is_uae_landline(phone) or _is_bahrain_landline(phone) or _is_hongkong_landline(phone) or _is_singapore_landline(phone) or _is_australia_landline(phone) or _is_uk_landline(phone) or _is_newzealand_landline(phone) or _is_malaysia_landline(phone) or _is_southafrica_landline(phone)):
         return f"Phone {phone} (landline)", "landline"
     if phone:
         return f"WhatsApp {phone}", wa_status

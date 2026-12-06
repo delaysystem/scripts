@@ -138,12 +138,92 @@ def is_singapore_landline(phone):
         return d[0] == "6"
     return False
 
+# Australia landline filter. Australian numbers are +61 + 9 digits. Mobiles
+# start with 4 (04xx xxx xxx); landlines use area codes 2 (NSW/ACT), 3
+# (VIC/TAS), 7 (QLD), 8 (SA/WA/NT). A landline cannot be on WhatsApp, so it
+# is not a WhatsApp candidate. Added Dec 5, 2026 (19-city run).
+def is_australia_landline(phone):
+    """True if the phone is an Australian landline, which cannot be on WhatsApp."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("61") and len(d) == 11:
+        return d[2] in "2378"
+    if len(d) == 10 and d[0] == "0" and d[1] in "23478":
+        return d[1] in "2378"
+    return False
+
+
+# UK landline filter. UK numbers are +44 + 10 digits. Mobiles start with 7
+# (07xxx); landlines use area codes 1 (01xxx) and 2 (02x, London and other
+# major cities). A landline cannot be on WhatsApp, so it is not a WhatsApp
+# candidate. Added Dec 5, 2026 (19-city run).
+def is_uk_landline(phone):
+    """True if the phone is a UK landline, which cannot be on WhatsApp."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("44") and len(d) == 12:
+        return d[2] in "12"
+    if len(d) == 11 and d[0] == "0" and d[1] in "127":
+        return d[1] in "12"
+    return False
+
+
+# New Zealand landline filter. NZ numbers are +64 + 8 or 9 digits. Mobiles
+# start with 2 (02x); landlines use area codes 3, 4, 6, 7, 9. A landline
+# cannot be on WhatsApp, so it is not a WhatsApp candidate. Added Dec 5,
+# 2026 (19-city run).
+def is_newzealand_landline(phone):
+    """True if the phone is a New Zealand landline, which cannot be on WhatsApp."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("64") and len(d) in (10, 11):
+        return d[2] in "34679"
+    if len(d) in (9, 10) and d[0] == "0" and d[1] in "234679":
+        return d[1] in "34679"
+    return False
+
+
+# Malaysia landline filter. Malaysian numbers are +60 + 9 or 10 digits.
+# Mobiles start with 1 (01x); landlines use area codes 3, 4, 5, 6, 7, 8,
+# 9. A landline cannot be on WhatsApp, so it is not a WhatsApp candidate.
+# Added Dec 5, 2026 (19-city run).
+def is_malaysia_landline(phone):
+    """True if the phone is a Malaysian landline, which cannot be on WhatsApp."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("60") and len(d) in (10, 11, 12):
+        return d[2] in "3456789"
+    if len(d) in (9, 10, 11) and d[0] == "0" and d[1] in "13456789":
+        return d[1] in "3456789"
+    return False
+
+
+# South Africa landline filter. South African numbers are +27 + 9 digits.
+# Mobiles start with 6, 7, or 8 (06x/07x/08x); landlines use area codes 1,
+# 2, 3, 4, 5. A landline cannot be on WhatsApp, so it is not a WhatsApp
+# candidate. Added Dec 5, 2026 (19-city run).
+def is_southafrica_landline(phone):
+    """True if the phone is a South African landline, which cannot be on WhatsApp."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("27") and len(d) == 11:
+        return d[2] in "12345"
+    if len(d) == 10 and d[0] == "0" and d[1] in "12345678":
+        return d[1] in "12345"
+    return False
+
 HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
            "Accept": "text/html,application/xhtml+xml"}
 
 def is_landline_number(digits):
     """True if a digit string is a landline (or toll-free) number in any
-    country the pipeline filters (UAE, Qatar, Bahrain, Hong Kong, Singapore). A wa.me link that
+    country the pipeline filters (UAE, Qatar, Bahrain, Hong Kong, Singapore,
+    Australia, UK, New Zealand, Malaysia, South Africa). A wa.me link that
     carries such a number does NOT confirm WhatsApp. Added Dec 4, 2026
     (Manama run: three sites link a +973 1... landline on wa.me)."""
     d = re.sub(r"\D", "", digits or "")
@@ -152,7 +232,9 @@ def is_landline_number(digits):
     return (is_uae_landline(d) or is_qatar_landline(d)
             or is_qatar_tollfree(d) or is_bahrain_landline(d)
             or is_bahrain_tollfree(d) or is_hongkong_landline(d)
-            or is_singapore_landline(d))
+            or is_singapore_landline(d) or is_australia_landline(d)
+            or is_uk_landline(d) or is_newzealand_landline(d)
+            or is_malaysia_landline(d) or is_southafrica_landline(d))
 
 
 def normalize_phone(phone, country="MX"):
@@ -182,6 +264,19 @@ def normalize_phone(phone, country="MX"):
         # Added Dec 5, 2026 (Singapore run).
         if d.startswith("65"):
             return d
+        # New Zealand +64 is also 10 digits (64 + 8 digits) and IS a full
+        # international number: return it as-is. Added Dec 5, 2026
+        # (19-city run).
+        if d.startswith("64"):
+            return d
+        # A 10-digit string starting with 0 is a trunk-prefixed local
+        # number (Australia 04/02, South Africa 06/01, New Zealand 02/03,
+        # Malaysia 01/03). It is not a US number (US numbers never start
+        # with 0), so prepending "1" would fabricate a fake US number.
+        # Return "" instead: the finder cannot know the country code.
+        # Added Dec 5, 2026 (19-city run).
+        if d.startswith("0"):
+            return ""
         return ("521" if country in ("MX", "Mexico") else "1") + d
     return d
 
@@ -244,7 +339,9 @@ def find_for_lead(lead):
     if (is_uae_landline(phone) or is_qatar_landline(phone)
             or is_qatar_tollfree(phone) or is_bahrain_landline(phone)
             or is_bahrain_tollfree(phone) or is_hongkong_landline(phone)
-            or is_singapore_landline(phone)):
+            or is_singapore_landline(phone) or is_australia_landline(phone)
+            or is_uk_landline(phone) or is_newzealand_landline(phone)
+            or is_malaysia_landline(phone) or is_southafrica_landline(phone)):
         return {"name": name, "place_id": lead.get("place_id", ""), "phone": phone,
                 "website": website, "whatsapp_e164": "", "whatsapp_digits": "",
                 "confidence": "landline",

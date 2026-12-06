@@ -541,12 +541,94 @@ def is_singapore_landline(phone):
     return False
 
 
+# Australia landline filter. Australian numbers are +61 + 9 digits. Mobiles
+# start with 4 (04xx xxx xxx); landlines use area codes 2 (NSW/ACT), 3
+# (VIC/TAS), 7 (QLD), 8 (SA/WA/NT). A landline cannot be on WhatsApp, so it
+# is not a WhatsApp candidate. Added Dec 5, 2026 (19-city run: Canada,
+# Australia, UK, Bahrain, New Zealand, Malaysia, South Africa).
+def is_australia_landline(phone):
+    """True if the phone is an Australian landline, which cannot be on WhatsApp."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("61") and len(d) == 11:
+        return d[2] in "2378"
+    if len(d) == 10 and d[0] == "0" and d[1] in "23478":
+        return d[1] in "2378"
+    return False
+
+
+# UK landline filter. UK numbers are +44 + 10 digits. Mobiles start with 7
+# (07xxx); landlines use area codes 1 (01xxx) and 2 (02x, London and other
+# major cities). A landline cannot be on WhatsApp, so it is not a WhatsApp
+# candidate. Added Dec 5, 2026 (19-city run).
+def is_uk_landline(phone):
+    """True if the phone is a UK landline, which cannot be on WhatsApp."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("44") and len(d) == 12:
+        return d[2] in "12"
+    if len(d) == 11 and d[0] == "0" and d[1] in "127":
+        return d[1] in "12"
+    return False
+
+
+# New Zealand landline filter. NZ numbers are +64 + 8 or 9 digits. Mobiles
+# start with 2 (02x); landlines use area codes 3, 4, 6, 7, 9. A landline
+# cannot be on WhatsApp, so it is not a WhatsApp candidate. Added Dec 5,
+# 2026 (19-city run).
+def is_newzealand_landline(phone):
+    """True if the phone is a New Zealand landline, which cannot be on WhatsApp."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("64") and len(d) in (10, 11):
+        return d[2] in "34679"
+    if len(d) in (9, 10) and d[0] == "0" and d[1] in "234679":
+        return d[1] in "34679"
+    return False
+
+
+# Malaysia landline filter. Malaysian numbers are +60 + 9 or 10 digits.
+# Mobiles start with 1 (01x); landlines use area codes 3, 4, 5, 6, 7, 8,
+# 9. A landline cannot be on WhatsApp, so it is not a WhatsApp candidate.
+# Added Dec 5, 2026 (19-city run).
+def is_malaysia_landline(phone):
+    """True if the phone is a Malaysian landline, which cannot be on WhatsApp."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("60") and len(d) in (10, 11, 12):
+        return d[2] in "3456789"
+    if len(d) in (9, 10, 11) and d[0] == "0" and d[1] in "13456789":
+        return d[1] in "3456789"
+    return False
+
+
+# South Africa landline filter. South African numbers are +27 + 9 digits.
+# Mobiles start with 6, 7, or 8 (06x/07x/08x); landlines use area codes 1,
+# 2, 3, 4, 5. A landline cannot be on WhatsApp, so it is not a WhatsApp
+# candidate. Added Dec 5, 2026 (19-city run).
+def is_southafrica_landline(phone):
+    """True if the phone is a South African landline, which cannot be on WhatsApp."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("27") and len(d) == 11:
+        return d[2] in "12345"
+    if len(d) == 10 and d[0] == "0" and d[1] in "12345678":
+        return d[1] in "12345"
+    return False
+
+
 WA_RE = re.compile(r"(?:wa\.me/|api\.whatsapp\.com/send\?phone=|whatsapp\.com/send\?phone=)(\d{7,15})")
 
 
 def is_landline_number(digits):
     """True if a digit string is a landline (or toll-free) number in any
-    country the pipeline filters (UAE, Qatar, Bahrain, Hong Kong, Singapore). A wa.me link that
+    country the pipeline filters (UAE, Qatar, Bahrain, Hong Kong, Singapore,
+    Australia, UK, New Zealand, Malaysia, South Africa). A wa.me link that
     carries such a number does NOT confirm WhatsApp: the number cannot be
     on WhatsApp. Added Dec 4, 2026 (Manama run: three sites link a
     +973 1... landline on wa.me, and gapcheck + the finder both called
@@ -557,7 +639,9 @@ def is_landline_number(digits):
     return (is_uae_landline(d) or is_qatar_landline(d)
             or is_qatar_tollfree(d) or is_bahrain_landline(d)
             or is_bahrain_tollfree(d) or is_hongkong_landline(d)
-            or is_singapore_landline(d))
+            or is_singapore_landline(d) or is_australia_landline(d)
+            or is_uk_landline(d) or is_newzealand_landline(d)
+            or is_malaysia_landline(d) or is_southafrica_landline(d))
 
 
 def whatsapp_status_for(c):
@@ -580,7 +664,9 @@ def whatsapp_status_for(c):
         return ("landline" if (is_uae_landline(c["phone"]) or is_qatar_landline(c["phone"])
                                or is_qatar_tollfree(c["phone"]) or is_bahrain_landline(c["phone"])
                                or is_bahrain_tollfree(c["phone"]) or is_hongkong_landline(c["phone"])
-                               or is_singapore_landline(c["phone"]))
+                               or is_singapore_landline(c["phone"]) or is_australia_landline(c["phone"])
+                               or is_uk_landline(c["phone"]) or is_newzealand_landline(c["phone"])
+                               or is_malaysia_landline(c["phone"]) or is_southafrica_landline(c["phone"]))
                 else "candidate")
     return "none"
 
@@ -736,7 +822,7 @@ def score(c, s):
     elif c.get("phone"):
         # A UAE landline is not a WhatsApp number, so it scores no phone point:
         # there is no WhatsApp contact path. Added Dec 2, 2026 (landline filter).
-        if is_uae_landline(c["phone"]) or is_qatar_landline(c["phone"]) or is_qatar_tollfree(c["phone"]) or is_bahrain_landline(c["phone"]) or is_bahrain_tollfree(c["phone"]) or is_hongkong_landline(c["phone"]) or is_singapore_landline(c["phone"]):
+        if is_uae_landline(c["phone"]) or is_qatar_landline(c["phone"]) or is_qatar_tollfree(c["phone"]) or is_bahrain_landline(c["phone"]) or is_bahrain_tollfree(c["phone"]) or is_hongkong_landline(c["phone"]) or is_singapore_landline(c["phone"]) or is_australia_landline(c["phone"]) or is_uk_landline(c["phone"]) or is_newzealand_landline(c["phone"]) or is_malaysia_landline(c["phone"]) or is_southafrica_landline(c["phone"]):
             gaps.append("landline_phone")
         else:
             pts += 5
