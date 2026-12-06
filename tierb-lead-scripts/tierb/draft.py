@@ -442,8 +442,17 @@ def check(draft):
     if len(words) >= 65:
         problems.append(f"too long: {len(words)} words")
     if re.search(r"\b(Te|Tu|tú|tu)\b", draft) and "usted" not in draft.lower():
-        # 'tu'/'Te' is informal; usted drafts must not use it
-        if re.search(r"\bTe\b|\btu\b|\btú\b", draft):
+        # 'tu'/'Te' is informal; usted drafts must not use it. But this
+        # check must only run on SPANISH drafts: "Te" is also a Maori word
+        # in New Zealand business names ("Te Oka", "Te Kupenga",
+        # "Te Omanga", "Te Toka"), and flagging it as informal Spanish in
+        # an English draft is a false positive. A draft is Spanish when it
+        # starts with "Hola" or contains a Spanish marker. Fixed Dec 5,
+        # 2026 (NZ run: 5 correct English drafts flagged).
+        is_spanish = (draft.startswith("Hola")
+                      or "clip de 50 segundos" in draft
+                      or "usted" in draft.lower())
+        if is_spanish and re.search(r"\bTe\b|\btu\b|\btú\b", draft):
             problems.append("informal tu/Te found")
     for bad in ["verified", "verificado", "http", "Subject:", "[", "]"]:
         if bad in draft:

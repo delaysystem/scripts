@@ -357,7 +357,100 @@ def extract_dm_name(text, name="", description=""):
                     "suite", "polestar", "fotona", "jobs", "calgary",
                     "joke", "send", "start", "victoria", "instagram",
                     "most", "memberships", "membership", "area", "focus",
-                    "is", "canada", "method", "inquire", "shopping"}
+                    "is", "canada", "method", "inquire", "shopping",
+                    # South Africa audit, Dec 5, 2026 (19-city run): the
+                    # DM extractor greeted site-chrome/role/generic words
+                    # on 58 appended rows ("Hi Looking", "Hi Chairs",
+                    # "Hi Freelance", "Hi Build", "Hi Payments",
+                    # "Hi Mineral", "Hi Safety", "Hi Person", "Hi Cosmic",
+                    # "Hi Shop", "Hi Dr. Member", "Hi Apply", "Hi Window",
+                    # "Hi Generator", "Hi Latest", "Hi Electrical",
+                    # "Hi Powered", "Hi Licleaner", "Hi Listen",
+                    # "Hi Stylist", "Hi Dr. Cape", "Hi Natural", "Hi Some",
+                    # "Hi Specialists", "Hi Stellar", "Hi South", "Hi In",
+                    # "Hi Award", "Hi Reseller", "Hi All",
+                    # "Hi Residential", "Hi Operated", "Hi Gutter",
+                    # "Hi Be", "Hi Experience", "Hi Afro", "Hi Rent",
+                    # "Hi Nutritional", "Hi Download", "Hi Focus",
+                    # "Hi Turism", "Hi Intelligence", "Hi Loading",
+                    # "Hi Ms", "Hi Gifting", "Hi Press", "Hi Smile",
+                    # "Hi Resolution", "Hi Enjoy", "Hi Dr. Engaged",
+                    # "Hi Smarter", "Hi Topaz", "Hi Suite", "Hi Reach",
+                    # "Hi Support"). None is a person's name.
+                    "looking", "chairs", "freelance", "build", "payments",
+                    "mineral", "safety", "person", "cosmic", "shop",
+                    "apply", "window", "generator", "latest",
+                    "electrical", "powered", "licleaner", "listen",
+                    "stylist", "cape", "natural", "some", "specialists",
+                    "stellar", "south", "in", "award", "reseller",
+                    "all", "residential", "operated", "gutter", "be",
+                    "experience", "afro", "rent", "nutritional",
+                    "download", "turism", "intelligence", "loading",
+                    "ms", "gifting", "press", "smile", "resolution",
+                    "enjoy", "engaged", "smarter", "topaz", "support",
+                    # Kuala Lumpur audit, Dec 5, 2026 (19-city run): the
+                    # DM extractor greeted site-chrome/role/generic words
+                    # on 14 appended rows ("Hi Guides", "Hi Sign",
+                    # "Hi Countries", "Hi Advocates", "Hi Audit",
+                    # "Hi Updating", "Hi Fast", "Hi Walkabout",
+                    # "Hi Centre", "Hi Pernod", "Hi Shins", "Hi Sales",
+                    # "Hi Account", "Hi Enlightenment"). None is a
+                    # person's name.
+                    "countries", "advocates", "audit", "updating",
+                    "fast", "walkabout", "centre", "pernod", "shins",
+                    "sales", "account", "enlightenment", "guides",
+                    # Penang audit, Dec 5, 2026 (19-city run): the DM
+                    # extractor greeted site-chrome/role/generic words
+                    # on 9 appended rows ("Hi Art", "Hi Looking",
+                    # "Hi Sales", "Hi Web", "Hi Penang", "Hi On",
+                    # "Hi Investigator", "Hi Samsung", "Hi Migration").
+                    # None is a person's name.
+                    "web", "penang", "on", "investigator", "samsung",
+                    "migration",
+                    # Auckland audit, Dec 5, 2026 (19-city run): the DM
+                    # extractor greeted site-chrome/role/generic words
+                    # on 11 appended rows ("Hi Sales", "Hi Media",
+                    # "Hi Since", "Hi Dr. Complex", "Hi Dr. Lymphatic",
+                    # "Hi Dr. Aspect", "Hi Returns", "Hi Tyres",
+                    # "Hi Self", "Hi Check", "Hi Starry"). None is a
+                    # person's name.
+                    "since", "complex", "lymphatic", "aspect", "returns",
+                    "tyres", "self", "check", "starry",
+                    # Wellington audit, Dec 5, 2026 (19-city run): the DM
+                    # extractor greeted site-chrome/role/generic words
+                    # on 31 appended rows ("Hi Sign", "Hi Account" x2,
+                    # "Hi Testimonials" x2, "Hi Membership", "Hi Mobile",
+                    # "Hi Discover", "Hi Beauty", "Hi Pregnancy",
+                    # "Hi Handy", "Hi Main", "Hi Roofing", "Hi Sector",
+                    # "Hi Freephone", "Hi Bsc", "Hi Sound", "Hi What",
+                    # "Hi Wellington", "Hi Two", "Hi Try", "Hi Consulting",
+                    # "Hi Edu", "Hi Suntamers", "Hi Mail", "Hi Dr. Explains",
+                    # "Hi Capital", "Hi Bespoke", "Hi Eco", "Hi Attention",
+                    # "Hi Architects"). None is a person's name.
+                    "discover", "beauty", "pregnancy", "handy", "main",
+                    "roofing", "sector", "freephone", "bsc", "sound",
+                    "what", "wellington", "two", "try", "consulting",
+                    "edu", "suntamers", "mail", "explains", "capital",
+                    "bespoke", "eco", "attention", "architects",
+                    # Christchurch audit, Dec 5, 2026 (19-city run): the DM
+                    # extractor greeted site-chrome/role/generic words
+                    # on 32 appended rows ("Hi Press", "Hi Layer",
+                    # "Hi Dr. Invisalign", "Hi Become", "Hi Dr. Affiliation",
+                    # "Hi Go", "Hi Dr. Dermatitis", "Hi Discreet",
+                    # "Hi Auckland", "Hi How", "Hi App", "Hi Christchurch" x2,
+                    # "Hi Company", "Hi Design", "Hi Deep", "Hi Technico",
+                    # "Hi Employment", "Hi Diamond", "Hi Give", "Hi Dare",
+                    # "Hi Day", "Hi Customer", "Hi Details", "Hi Excellence",
+                    # "Hi When", "Hi Dr. Drawing", "Hi Whakap", "Hi Clear",
+                    # "Hi Bird", "Hi Copyrights", "Hi Security"). None is a
+                    # person's name.
+                    "layer", "invisalign", "become", "affiliation", "go",
+                    "dermatitis", "discreet", "auckland", "how", "app",
+                    "christchurch", "company", "design", "deep", "technico",
+                    "employment", "diamond", "give", "dare", "day",
+                    "customer", "details", "excellence", "when", "drawing",
+                    "whakap", "whakapapa", "clear", "bird", "copyrights",
+                    "security"}
     def _is_business_word(w):
         # A business-type word, singular or plural ("Clinics" is a clinic).
         lw = w.lower()

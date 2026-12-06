@@ -107,6 +107,43 @@ def test_riffa_arabic_alias():
     assert not harvest.city_matches("Riffa", "Manama", "")
 
 
+def test_penang_region_code_alias():
+    # Penang, Dec 5, 2026: local-search returns town localities
+    # (George Town, Jelutong) with region code "PNG" (Pulau Pinang), never
+    # the string "Penang"; city_matches rejected 2,832 of 2,833 places.
+    import harvest
+    assert harvest.city_matches("Penang", "George Town", "PNG")
+    assert harvest.city_matches("Penang", "Jelutong", "PNG")
+    assert harvest.city_matches("Penang", "Gelugor", "Penang")
+    assert harvest.city_matches("Penang", "Bayan Lepas", "Pulau Pinang")
+    assert harvest.city_matches("Penang", "Penang", "")
+    assert not harvest.city_matches("Penang", "Kuala Lumpur", "WLY")
+    assert not harvest.city_matches("Penang", "Johor Bahru", "JHR")
+
+
+def test_merge_country_full_name_keeps_iso_code_rows():
+    # Malaysia run, Dec 5, 2026: merge_harvest.py --country Malaysia
+    # collapsed the merge to 0 rows because it compared the flag
+    # ("MALAYSIA") directly against the ISO code in the data ("MY").
+    # The flag is now normalized the same way harvest.py normalizes it.
+    import merge_harvest
+    with tempfile.TemporaryDirectory() as tmp:
+        inp = os.path.join(tmp, "in.json")
+        out = os.path.join(tmp, "out.json")
+        json.dump({"candidates": [
+            _cand("1", "KL Dental", "Kuala Lumpur", "Kuala Lumpur",
+                  country="MY"),
+            _cand("2", "Singapore Dental", "Singapore", "Singapore",
+                  country="SG"),
+        ]}, open(inp, "w"))
+        sys.argv = ["merge_harvest.py", "--in", inp, "--city",
+                    "Kuala Lumpur", "--country", "Malaysia", "--out", out]
+        merge_harvest.main()
+        merged = json.load(open(out))["candidates"]
+        kept = {c["place_id"] for c in merged}
+        assert kept == {"1"}, kept
+
+
 def test_country_name_normalizes_to_iso_code():
     # Toronto, Dec 5, 2026: --country Canada kept 0 of 2,832 places
     # because local-search returns address.country as "CA". A full name
@@ -131,6 +168,8 @@ TESTS = [test_arabic_and_neighborhood_localities_kept,
          test_rerun_merge_accepts_list_channel,
          test_muharraq_arabic_alias,
          test_riffa_arabic_alias,
+         test_penang_region_code_alias,
+         test_merge_country_full_name_keeps_iso_code_rows,
          test_country_name_normalizes_to_iso_code]
 
 if __name__ == "__main__":

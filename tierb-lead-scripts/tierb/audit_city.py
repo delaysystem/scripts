@@ -173,7 +173,16 @@ def main():
         if p:
             by_phone[p].append(r)
         h = host_of(r.get("website", ""))
-        if h and h not in ("facebook.com", "instagram.com", "yelp.com"):
+        # Platform hosts are NOT duplicates: different businesses on the
+        # same platform have different pages. Matches append.py's
+        # PLATFORM_HOSTS. Fixed Dec 5, 2026 (KL audit): two different
+        # businesses with different TikTok profiles (Bengkel cat kereta
+        # @mmgaragekl and Drone Shop drone.shop.kl) were flagged as a
+        # duplicate because they share the host tiktok.com. The exclusion
+        # list only had facebook.com, instagram.com, yelp.com.
+        if h and h not in ("facebook.com", "instagram.com", "linkedin.com",
+                           "x.com", "twitter.com", "youtube.com",
+                           "tiktok.com", "yelp.com"):
             by_host[h].append(r)
         n = norm_name(r.get("name", ""))
         if n:

@@ -21,7 +21,7 @@ Usage:
 import argparse, json, re, sys
 
 sys.path.insert(0, ".")
-from harvest import BLOCKLIST, city_matches, is_blocked  # noqa: E402
+from harvest import BLOCKLIST, city_matches, is_blocked, normalize_country  # noqa: E402
 
 def norm_name(s):
     s = (s or "").lower()
@@ -78,7 +78,12 @@ def main():
             if isinstance(addr, str):
                 addr = {"formatted": addr}
             country = (addr.get("country", "") or "").upper()
-            if country and country != args.country.upper():
+            # Normalize the --country flag the same way harvest.py does:
+            # a full name ("Malaysia") must match the ISO code ("MY") in
+            # the data. Without this, --country Malaysia collapses the
+            # merge to 0 rows (Malaysia run, Dec 5, 2026). Fixed Dec 5, 2026.
+            want = normalize_country(args.country)
+            if country and country != want:
                 continue
             # City filter: use harvest.city_matches, not a naive substring
             # check. The old check required the Latin city name inside the

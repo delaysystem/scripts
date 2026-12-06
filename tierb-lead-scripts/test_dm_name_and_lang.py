@@ -15,7 +15,33 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gapcheck import extract_dm_name
-from draft import build
+from draft import build, check
+
+
+def test_check_maori_te_not_flagged():
+    # NZ run, Dec 5, 2026: draft.check() flagged "Te" as informal Spanish
+    # "tu/Te" on 5 correct English drafts with Maori business names
+    # ("Te Oka", "Te Kupenga", "Te Omanga", "Te Toka"). "Te" is a Maori
+    # word, not informal Spanish. The check must only run on Spanish
+    # drafts.
+    english_drafts = [
+        "Hi Te Oka, you don't have an AI assistant answering your texts. "
+        "I am Maximo, an engineer in Mexicali. Reply YES and I'll send a "
+        "50 second clip of the assistant booking a visit. Maximo",
+        "Hi team at Te Kupenga, you don't have an AI assistant answering "
+        "your texts. I am Maximo, an engineer in Mexicali. Reply YES and "
+        "I'll send a 50 second clip of the assistant booking a visit. Maximo",
+        "Hi Te Toka, you don't have an AI assistant answering your texts. "
+        "I am Maximo, an engineer in Mexicali. Reply YES and I'll send a "
+        "50 second clip of the assistant booking a visit. Maximo",
+    ]
+    for d in english_drafts:
+        assert "informal tu/Te found" not in check(d), d
+    # A Spanish draft that uses informal "tu" is still flagged.
+    spanish = ("Hola equipo de Clinica, tu sitio no tiene un asistente de "
+               "IA. Le mando un clip de 50 segundos donde el asistente "
+               "agenda una cita. Maximo")
+    assert "informal tu/Te found" in check(spanish), spanish
 
 
 def test_dm_junk_rejected():
@@ -465,6 +491,210 @@ def test_dm_canada_chrome_rejected():
         assert got is None, (t, got)
 
 
+def test_dm_christchurch_chrome_rejected():
+    # Christchurch audit, Dec 5, 2026 (19-city run): the DM extractor
+    # greeted site-chrome/role/generic words on 32 appended rows. All
+    # fixed in the sheet; the guard belongs in the script so no future
+    # draft greets them.
+    junk_texts = [
+        "Contact Layer cake",
+        "Dr. Invisalign treatment",
+        "Contact Become a member",
+        "Dr. Affiliation program",
+        "Contact Go now",
+        "Dr. Dermatitis clinic",
+        "Contact Discreet packaging",
+        "Contact Auckland office",
+        "Contact How it works",
+        "Contact App download",
+        "Contact Christchurch branch",
+        "Contact Company profile",
+        "Contact Design services",
+        "Contact Deep cleaning",
+        "Contact Technico support",
+        "Contact Employment opportunities",
+        "Contact Diamond jewellery",
+        "Contact Give us a call",
+        "Contact Dare to try",
+        "Contact Day spa",
+        "Contact Customer service",
+        "Contact Details page",
+        "Contact Excellence award",
+        "Contact When to visit",
+        "Dr. Drawing class",
+        "Contact Whakapapa tour",
+        "Contact Clear skin",
+        "Contact Bird watching",
+        "Contact Copyrights notice",
+        "Contact Security systems",
+    ]
+    for t in junk_texts:
+        got = extract_dm_name(t, "", "")
+        assert got is None, (t, got)
+
+
+def test_dm_wellington_chrome_rejected():
+    # Wellington audit, Dec 5, 2026 (19-city run): the DM extractor
+    # greeted site-chrome/role/generic words on 31 appended rows. All
+    # fixed in the sheet; the guard belongs in the script so no future
+    # draft greets them.
+    junk_texts = [
+        "Contact Discover more",
+        "Contact Beauty services",
+        "Contact Pregnancy care",
+        "Contact Handy services",
+        "Contact Main office",
+        "Contact Roofing services",
+        "Contact Sector report",
+        "Contact Freephone number",
+        "Contact Bsc degree",
+        "Contact Sound system",
+        "Contact What we do",
+        "Contact Wellington office",
+        "Contact Two locations",
+        "Contact Try our service",
+        "Contact Consulting firm",
+        "Contact Edu program",
+        "Contact Suntamers salon",
+        "Contact Mail us",
+        "Dr. Explains everything",
+        "Contact Capital city",
+        "Contact Bespoke suits",
+        "Contact Eco friendly",
+        "Contact Attention please",
+        "Contact Architects office",
+    ]
+    for t in junk_texts:
+        got = extract_dm_name(t, "", "")
+        assert got is None, (t, got)
+
+
+def test_dm_auckland_chrome_rejected():
+    # Auckland audit, Dec 5, 2026 (19-city run): the DM extractor greeted
+    # site-chrome/role/generic words on 11 appended rows. All fixed in the
+    # sheet; the guard belongs in the script so no future draft greets them.
+    junk_texts = [
+        "Contact Since 1990",
+        "Dr. Complex care",
+        "Dr. Lymphatic drainage",
+        "Dr. Aspect clinic",
+        "Contact Returns policy",
+        "Contact Tyres for sale",
+        "Contact Self service",
+        "Contact Check availability",
+        "Contact Starry night",
+    ]
+    for t in junk_texts:
+        got = extract_dm_name(t, "", "")
+        assert got is None, (t, got)
+
+
+def test_dm_penang_chrome_rejected():
+    # Penang audit, Dec 5, 2026 (19-city run): the DM extractor greeted
+    # site-chrome/role/generic words on 9 appended rows. All fixed in the
+    # sheet; the guard belongs in the script so no future draft greets them.
+    junk_texts = [
+        "Contact Web design",
+        "Contact Penang office",
+        "Contact On site",
+        "Contact Investigator team",
+        "Contact Samsung store",
+        "Contact Migration services",
+    ]
+    for t in junk_texts:
+        got = extract_dm_name(t, "", "")
+        assert got is None, (t, got)
+
+
+def test_dm_kl_chrome_rejected():
+    # Kuala Lumpur audit, Dec 5, 2026 (19-city run): the DM extractor
+    # greeted site-chrome/role/generic words on 14 appended rows. All
+    # fixed in the sheet; the guard belongs in the script so no future
+    # draft greets them.
+    junk_texts = [
+        "Contact Countries served",
+        "Contact Advocates office",
+        "Contact Audit services",
+        "Contact Updating now",
+        "Contact Fast delivery",
+        "Contact Walkabout tours",
+        "Contact Centre office",
+        "Contact Pernod Ricard",
+        "Contact Shins therapy",
+        "Contact Sales team",
+        "Contact Account login",
+        "Contact Enlightenment course",
+        "Contact Guides page",
+    ]
+    for t in junk_texts:
+        got = extract_dm_name(t, "", "")
+        assert got is None, (t, got)
+
+
+def test_dm_southafrica_chrome_rejected():
+    # Johannesburg/Cape Town audit, Dec 5, 2026 (19-city run): the DM
+    # extractor greeted site-chrome/role/generic words on 58 appended
+    # rows. All fixed in the sheet; the guard belongs in the script so no
+    # future draft greets them.
+    junk_texts = [
+        "Contact Looking for work",
+        "Contact Chairs for sale",
+        "Contact Freelance work",
+        "Contact Build your own",
+        "Contact Payments page",
+        "Contact Mineral water",
+        "Contact Safety rules",
+        "Contact Person in charge",
+        "Contact Cosmic energy",
+        "Contact Shop online",
+        "Dr. Member login",
+        "Contact Apply now",
+        "Contact Window cleaning",
+        "Contact Generator hire",
+        "Contact Latest news",
+        "Contact Electrical work",
+        "Contact Powered by",
+        "Contact Licleaner service",
+        "Contact Listen now",
+        "Contact Stylist team",
+        "Dr. Cape Town office",
+        "Contact Natural products",
+        "Contact Some services",
+        "Contact Specialists team",
+        "Contact Stellar service",
+        "Contact South branch",
+        "Contact In stock",
+        "Contact Award winners",
+        "Contact Reseller program",
+        "Contact All services",
+        "Contact Residential services",
+        "Contact Operated by",
+        "Contact Gutter cleaning",
+        "Contact Be inspired",
+        "Contact Experience the difference",
+        "Contact Afro hair",
+        "Contact Rent a car",
+        "Contact Nutritional advice",
+        "Contact Download the app",
+        "Contact Turism office",
+        "Contact Intelligence report",
+        "Contact Loading dock",
+        "Contact Ms Smith",
+        "Contact Gifting ideas",
+        "Contact Press releases",
+        "Contact Smile design",
+        "Contact Resolution centre",
+        "Contact Enjoy your stay",
+        "Dr. Engaged couple",
+        "Contact Smarter choice",
+        "Contact Topaz jewellery",
+        "Contact Support desk",
+    ]
+    for t in junk_texts:
+        got = extract_dm_name(t, "", "")
+        assert got is None, (t, got)
+
+
 def test_dm_riffa_specialty_stripped():
     # Riffa run, Dec 4, 2026: "Dr. Mohamed Alolayan Orthodontics and
     # Dental Center" produced the DM "Dr. Orthodontics" because the
@@ -486,6 +716,13 @@ TESTS = [test_dm_junk_rejected, test_dm_real_names_kept,
          test_dm_toronto_chrome_rejected,
          test_dm_bahrain_chrome_rejected,
          test_dm_canada_chrome_rejected,
+         test_dm_southafrica_chrome_rejected,
+         test_dm_kl_chrome_rejected,
+         test_dm_penang_chrome_rejected,
+         test_dm_auckland_chrome_rejected,
+         test_dm_wellington_chrome_rejected,
+         test_dm_christchurch_chrome_rejected,
+         test_check_maori_te_not_flagged,
          test_dm_riffa_specialty_stripped,
          test_build_name_never_ends_on_dangling_preposition,
          test_build_lang_override, test_build_lang_default_unchanged,

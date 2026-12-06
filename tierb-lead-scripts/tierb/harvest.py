@@ -18,7 +18,7 @@ rotated by --type-offset so a multi-city run covers all of them. Dedupes by
 place_id, keeps only results in the target city/country, and saves raw candidates.
 Reusable for any city: pass --city/--location and edit VERTICALS if needed.
 """
-import argparse, json, re, subprocess, sys, unicodedata
+import argparse, json, re, subprocess, sys, time, unicodedata
 
 # The 450 specific SMB types (smb_types.py, added Dec 5, 2026, Joe: "add the
 # 451 types" - the real count is 450; the 451st was a "2026." line in one
@@ -67,6 +67,11 @@ CITY_ALIASES = {
     "manama": ["المنامة"],
     "muharraq": ["المحرق"],
     "riffa": ["الرفاع"],
+    # Penang, Dec 5, 2026: local-search returns Penang businesses with a
+    # town locality (George Town, Jelutong, ...) and region code "PNG"
+    # (Pulau Pinang), never the string "Penang", so city_matches rejected
+    # 2,832 of 2,833 returned places and the harvest kept 1 candidate.
+    "penang": ["pulau pinang", "png"],
 }
 
 def _fold(s):
@@ -177,21 +182,33 @@ def is_junk_name(name, city):
             return True
     return False
 
-def run_search(queries, location):
-    """One local-search call with up to 6 queries. Returns the results list."""
+def run_search(queries, location, retries=1):
+    """One local-search call with up to 6 queries. Returns the results list.
+
+    Added Dec 5, 2026 (Sydney run): local-search 429s when the 520-query
+    harvest fires ~87 calls in ~35s with no pacing, so 11 verticals came
+    back empty. On a 429 the call backs off 60s and retries once; the
+    batched caller also paces 2s between chunks (mode doc failure
+    handling: back off, slow to 1 request per 2 seconds, resume)."""
     cmd = ["/opt/hatch/bin/local-search", "--location", location, "--search-type", "discovery"]
     for q in queries[:6]:
         cmd += ["--query", q]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-    if r.returncode != 0:
-        print(f"  local-search failed rc={r.returncode}: {r.stderr[:300]}", file=sys.stderr)
-        return []
-    try:
-        d = json.loads(r.stdout)
-    except json.JSONDecodeError:
-        print("  local-search returned non-JSON", file=sys.stderr)
-        return []
-    return d.get("results", [])
+    for attempt in range(retries + 1):
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        if r.returncode != 0:
+            if "429" in (r.stderr or "") and attempt < retries:
+                print("  local-search 429, backing off 60s and retrying", file=sys.stderr)
+                time.sleep(60)
+                continue
+            print(f"  local-search failed rc={r.returncode}: {r.stderr[:300]}", file=sys.stderr)
+            return []
+        try:
+            d = json.loads(r.stdout)
+        except json.JSONDecodeError:
+            print("  local-search returned non-JSON", file=sys.stderr)
+            return []
+        return d.get("results", [])
+    return []
 
 def run_search_batched(queries, location):
     """All queries for one vertical, in chunks of 6 (one local-search call per
@@ -203,6 +220,8 @@ def run_search_batched(queries, location):
     for i in range(0, len(queries), 6):
         chunk = queries[i:i + 6]
         out.extend(run_search(chunk, location))
+        if i + 6 < len(queries):
+            time.sleep(2)  # pace to 1 request per ~2s; see run_search
     return out
 
 def assemble_queries(vertical, city, max_specific, type_offset=0):
