@@ -508,7 +508,80 @@ def extract_dm_name(text, name="", description=""):
                     "north", "shogun", "drop", "patient", "oral",
                     "juniors", "bizum", "browse", "feel", "bar",
                     "inspections", "icon", "criminal", "international",
-                    "winter", "commercial", "flooring", "back"}
+                    "winter", "commercial", "flooring", "back",
+                    # Manchester audit, Dec 5, 2026 (19-city run): the DM
+                    # extractor greeted site-chrome/role/generic words
+                    # on 25 appended rows ("Hi File", "Hi Dr. Principle",
+                    # "Hi Dr. Enlighten", "Hi Just", "Hi Fig", "Hi Rewards",
+                    # "Hi Passionate", "Hi Mr", "Hi Dr. Posted", "Hi Pay",
+                    # "Hi Who", "Hi Fractory", "Hi Room", "Hi Ex",
+                    # "Hi Acquisitions", "Hi Report", "Hi Manchester",
+                    # "Hi Notary", "Hi Use", "Hi Maps", "Hi Offering",
+                    # "Hi Mailing", "Hi Sparring", "Hi Thats", "Hi Courses").
+                    # None is a person's name.
+                    "file", "principle", "enlighten", "just", "fig",
+                    "rewards", "passionate", "mr", "posted", "pay",
+                    "who", "fractory", "room", "ex", "acquisitions",
+                    "report", "manchester", "notary", "use", "maps",
+                    "offering", "mailing", "sparring", "thats", "courses",
+                    # Birmingham audit, Dec 5, 2026 (19-city run): the DM
+                    # extractor greeted site-chrome/role/generic words
+                    # on 26 appended rows ("Hi Dr. Peels", "Hi Women",
+                    # "Hi Clima" x2, "Hi Warranty", "Hi Dr. Miss", "Hi Aero",
+                    # "Hi Dr. Good", "Hi Dr. Private", "Hi Prospectus",
+                    # "Hi Thai", "Hi Read", "Hi Trusted", "Hi Quote",
+                    # "Hi Podiatrist", "Hi Conserving", "Hi Birmingham" x2,
+                    # "Hi Country", "Hi Enquire", "Hi Lamouraevents",
+                    # "Hi Dr. Written", "Hi Leaders", "Hi Kore", "Hi Lets",
+                    # "Hi Growing"). None is a person's name.
+                    "peels", "women", "clima", "warranty", "miss",
+                    "aero", "good", "private", "prospectus", "thai",
+                    "read", "trusted", "quote", "podiatrist",
+                    "conserving", "birmingham", "country", "enquire",
+                    "lamouraevents", "written", "leaders", "kore",
+                    "lets", "growing",
+                    # London top-up audit, Dec 5, 2026 (19-city run): the DM
+                    # extractor greeted site-chrome/role/generic words on
+                    # 28 appended rows ("Hi Wembley", "Hi Dr. Areas",
+                    # "Hi Vietnam", "Hi Real", "Hi Dr. Hair", "Hi Retreat",
+                    # "Hi Hi", "Hi Come", "Hi Count", "Hi Checklists",
+                    # "Hi Salary", "Hi Bringing", "Hi Centurion",
+                    # "Hi Psychoeducation", "Hi Transform", "Hi Remove",
+                    # "Hi Refund", "Hi Replacement", "Hi Personal",
+                    # "Hi Simple", "Hi Serious", "Hi Expertise",
+                    # "Hi Glovers", "Hi Classes", "Hi Do", "Hi Shipbrokers",
+                    # "Hi Live", "Hi Professionally"). None is a person's name.
+                    "wembley", "areas", "vietnam", "real", "hair",
+                    "retreat", "hi", "come", "count", "checklists",
+                    "salary", "bringing", "centurion", "psychoeducation",
+                    "transform", "remove", "refund", "replacement",
+                    "personal", "simple", "serious", "expertise",
+                    "glovers", "classes", "do", "shipbrokers", "live",
+                    "professionally",
+                    # Vancouver top-up audit, Dec 5, 2026 (19-city run):
+                    # the DM extractor greeted site-chrome/role/generic
+                    # words on 38 appended rows ("Hi Training",
+                    # "Hi Dr. Optometrist", "Hi Whether", "Hi You",
+                    # "Hi Student", "Hi Grooming", "Hi Props", "Hi Prev",
+                    # "Hi Dr. Otolaryngology", "Hi Covid", "Hi Resources",
+                    # "Hi Ordering", "Hi Foundry", "Hi Are",
+                    # "Hi Recruitment", "Hi Data", "Hi Captain",
+                    # "Hi Recent", "Hi Code", "Hi Hotline", "Hi Dr. Man",
+                    # "Hi Or", "Hi Dr. Naturopathic", "Hi Dr. Process",
+                    # "Hi Popular", "Hi Complete", "Hi Same", "Hi City",
+                    # "Hi Western", "Hi Dr. Turn", "Hi Payment",
+                    # "Hi Dr. Trustindex", "Hi Legacy", "Hi Space",
+                    # "Hi Waterfall", "Hi Construction", "Hi Folder",
+                    # "Hi Bursaries"). None is a person's name.
+                    "training", "optometrist", "whether", "you",
+                    "student", "grooming", "props", "prev",
+                    "otolaryngology", "covid", "resources", "ordering",
+                    "foundry", "are", "recruitment", "data", "captain",
+                    "recent", "code", "hotline", "man", "or",
+                    "naturopathic", "process", "popular", "complete",
+                    "same", "city", "western", "turn", "payment",
+                    "trustindex", "legacy", "space", "waterfall",
+                    "construction", "folder", "bursaries"}
     def _is_business_word(w):
         # A business-type word, singular or plural ("Clinics" is a clinic).
         lw = w.lower()
