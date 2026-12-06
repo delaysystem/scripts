@@ -262,7 +262,37 @@ def extract_dm_name(text, name="", description=""):
                     # Bahrain site tagline), "Hi Innovative" (Fermob Bahrain
                     # site chrome), "Hi Enquiry" (Nahdi Mandi contact
                     # chrome). None is a person's name.
-                    "simplicity", "innovative", "enquiry"}
+                    "simplicity", "innovative", "enquiry",
+                    # Singapore audit, Dec 5, 2026: "Hi Professional"
+                    # (Singapore Carpet Cleaning site chrome: "Professional
+                    # Carpet Cleaning" matched as a name). A generic
+                    # service adjective, not a person's name.
+                    "professional",
+                    # Singapore audit, Dec 5, 2026 (continued): the DM
+                    # extractor greeted chrome/role/generic words on ~40
+                    # rows. None is a person's name: "Dr. Prof" (a title),
+                    # "Dr. Invisible" (from Invisalign), "Dr. Director"
+                    # (a role), "Dr. Conditions" / "Dr. Clients" (generic
+                    # words), "Submit" / "Information" / "Close" /
+                    # "Appointments" / "Overview" / "Describe" / "Booking"
+                    # / "Scroll" / "Order" (site chrome), "Dr. Foot" (a
+                    # body part), "Driving" (from the business name),
+                    # "Dr. Special" / "Dr. Clinical" (generic adjectives),
+                    # "Dr. Veterinarian" (a role), "Gleneagles" (a
+                    # hospital name), "Events" / "Products" (site chrome),
+                    # "Dr. Ratio" (a generic word), "Industrial" /
+                    # "Divorce" / "Previous" / "Guarantee" / "Part" /
+                    # "Creator" / "November" (a month) / "Client" /
+                    # "Singapore" (the city) / "Lens" (a product word).
+                    "prof", "invisible", "director", "conditions",
+                    "clients", "submit", "foot", "driving",
+                    "information", "close", "special", "appointments",
+                    "veterinarian", "clinical", "gleneagles", "events",
+                    "ratio", "overview", "industrial", "divorce",
+                    "previous", "guarantee", "part", "creator",
+                    "november", "order", "describe", "client",
+                    "booking", "scroll", "singapore", "products",
+                    "lens"}
     def _is_business_word(w):
         # A business-type word, singular or plural ("Clinics" is a clinic).
         lw = w.lower()

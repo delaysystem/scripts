@@ -271,6 +271,46 @@ def test_dm_doha_chrome_rejected():
         "Contact Luxury salon services",
         "Contact Tel 44123456",
         "Master trainer at the gym",
+        # Singapore audit, Dec 5, 2026: "Hi Professional" (Singapore
+        # Carpet Cleaning site chrome: "Professional Carpet Cleaning"
+        # matched as a name). A generic service adjective, not a name.
+        "Professional Carpet Cleaning Services Singapore",
+        "Contact Professional cleaning team",
+        # Singapore audit, Dec 5, 2026 (continued): ~40 rows greeted
+        # chrome/role/generic words. None is a person's name.
+        "Dr. Prof at the restaurant",
+        "Dr. Invisible aligners",
+        "Dr. Director of the clinic",
+        "Dr. Conditions treated here",
+        "Dr. Clients welcome",
+        "Contact Submit your form",
+        "Dr. Foot care clinic",
+        "Contact Driving school",
+        "Contact Information desk",
+        "Contact Close this window",
+        "Dr. Special offer",
+        "Contact Appointments desk",
+        "Dr. Veterinarian on staff",
+        "Dr. Clinical trial",
+        "Contact Gleneagles Hospital",
+        "Contact Events calendar",
+        "Dr. Ratio analysis",
+        "Contact Overview page",
+        "Contact Industrial services",
+        "Contact Divorce proceedings",
+        "Contact Previous page",
+        "Contact Guarantee terms",
+        "Contact Part time jobs",
+        "Contact Creator studio",
+        "Contact November events",
+        "Contact Order online",
+        "Contact Describe your issue",
+        "Contact Client login",
+        "Contact Booking system",
+        "Contact Scroll down",
+        "Contact Singapore office",
+        "Contact Products page",
+        "Contact Lens fitting",
     ]
     for t in junk_texts:
         got = extract_dm_name(t, "", "")
