@@ -23,9 +23,14 @@ for leads with no AI agent at gap-check time, and the send runs on
 that. If a business has grown an AI agent since, the reply will show
 it, and that is a follow-up decision, not a send-time check.
 
-Scope: Tier A WhatsApp leads only. A lead reaches this doc only when
-all of these hold in the CRM sheet:
-  - column V is "Verified" (live WhatsApp Web check confirmed the number)
+Scope: send-ready WhatsApp leads. A lead reaches this doc when all of
+these hold in the CRM sheet:
+  - column V is "Verified" (live WhatsApp Web check confirmed the
+    number), OR column V is "Automated check only" with column Z
+    starting with "High" (Joe, Dec 5, 2026: a High-confidence lead
+    needs no live check, the script already confirmed its number is
+    on WhatsApp). A Low or Medium lead that was not live-checked
+    stays out until its check runs.
   - column AG is "WhatsApp"
   - column T is "Not Contacted"
   - column Q holds a real draft (not empty, not XXXXX)
@@ -80,6 +85,7 @@ COL_SCORE = 14     # O Lead Score
 COL_DRAFT = 16     # Q Personalized Outreach Message
 COL_STATUS = 19    # T Contact Status
 COL_VERIFIED = 21  # V Verification Status
+COL_NOTES = 25     # Z Verification Notes ("High 95" / "Medium 70" / "Low 35" for Tier B)
 COL_WHATSAPP = 27  # AB Alternative Contact ("WhatsApp +971...")
 COL_PHONE = 28     # AC All Alternative Contacts ("Phone +971...")
 COL_CHANNEL = 32   # AG Messaging Channel
@@ -160,11 +166,32 @@ def fetch_sheet_rows(sheet_id=SHEET_ID):
     return data.get("values", [])
 
 
+def confidence_band(notes):
+    """Confidence band from a CRM Z note: "High", "Medium", "Low", or "".
+
+    Tier B rows carry the band in Z ("High 95", "Medium 70", "Low 35").
+    Tier A rows carry the promotion note instead, so this returns "" for
+    them; that is fine, because a Verified row qualifies on V alone.
+    """
+    m = re.match(r"\s*(High|Medium|Low)\b", str(notes or ""), re.IGNORECASE)
+    return m.group(1).capitalize() if m else ""
+
+
 def compile_leads(rows, city):
     """Filter sheet rows to send-ready leads for `city`.
 
     Returns (leads, skipped). A lead is a dict with row, name, website,
     phone, draft, score. A skipped entry is (row, name, reason).
+
+    Send rule (Joe, Dec 5, 2026): a Low or Medium lead reaches the doc
+    only when it passed the live WhatsApp check (V "Verified"). A High
+    lead reaches the doc whether or not it was live-checked: the script
+    already confirmed its number is on WhatsApp (wa.me link or
+    confirmed number), so no live check is needed. A High lead that was
+    live-checked has V "Verified" and Z the promotion note; a High lead
+    that was not has V "Automated check only" and Z starting with
+    "High". Both qualify. A Medium or Low lead that was not
+    live-checked stays out until its check runs.
     """
     want = slugify(city)
     seen = set()
@@ -182,8 +209,13 @@ def compile_leads(rows, city):
         location = g(COL_LOCATION)
         if want not in slugify(location):
             continue
-        if g(COL_VERIFIED) != "Verified":
-            continue
+        verified = g(COL_VERIFIED)
+        if verified == "Verified":
+            pass  # live-checked: any band qualifies.
+        elif verified == "Automated check only" and confidence_band(g(COL_NOTES)) == "High":
+            pass  # High, not live-checked: the script already confirmed WhatsApp.
+        else:
+            continue  # Medium/Low not live-checked (or unknown status): needs the check first.
         if g(COL_CHANNEL) != "WhatsApp":
             continue
         if g(COL_STATUS) != "Not Contacted":
@@ -239,12 +271,15 @@ regenerate it.
 
 ## What this doc is
 
-{total_n} Tier A WhatsApp leads from {city} are verified, not
-contacted, and have a draft in column Q. Your job is to send each one
-its WhatsApp message, with the draft exactly as written, through the
+{total_n} WhatsApp leads from {city} are send-ready, not contacted,
+and have a draft in column Q. Your job is to send each one its
+WhatsApp message, with the draft exactly as written, through the
 BrowserOS MCP, and report the result for each one. Nothing in this doc
 sends a message to anyone not listed below, and nothing sends a draft
-that is not in the table.
+that is not in the table. The list holds Low and Medium leads that
+passed the live WhatsApp check, plus High-confidence leads whether or
+not they were live-checked: the script already confirmed a High
+lead's number is on WhatsApp, so no live check is needed for those.
 
 Counts: {total_n} leads to send, {batch_n} batches of up to 15,
 {skipped_n} skipped (listed at the end). When a lead replies YES,

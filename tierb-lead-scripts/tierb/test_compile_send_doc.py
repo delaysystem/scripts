@@ -12,7 +12,7 @@ def row(name="Alpha Salon", website="https://alpha.example/", location="Abu Dhab
         score="75", draft="Hi team at Alpha Salon, test draft. Maximo",
         status="Not Contacted", verified="Verified",
         whatsapp="WhatsApp +971554360146", phone="Phone +971554360146",
-        channel="WhatsApp"):
+        channel="WhatsApp", notes=""):
     """One synthetic sheet row (A:AG layout, indices as in compile_send_doc)."""
     v = [""] * 33
     v[1] = name
@@ -22,6 +22,7 @@ def row(name="Alpha Salon", website="https://alpha.example/", location="Abu Dhab
     v[16] = draft
     v[19] = status
     v[21] = verified
+    v[25] = notes
     v[27] = whatsapp
     v[28] = phone
     v[32] = channel
@@ -129,6 +130,43 @@ def test_render_doc_has_no_ai_agent_check():
     assert "never send twice to the same number" in doc.lower()
 
 
+def test_high_tierb_included_without_live_check():  # Joe, Dec 5, 2026:
+    # a High-confidence lead needs no live check: the script already
+    # confirmed its number is on WhatsApp. V "Automated check only"
+    # with Z starting "High" reaches the send doc.
+    leads, _ = csd.compile_leads(
+        [row(verified="Automated check only", notes="High 95")], "abu-dhabi")
+    assert len(leads) == 1 and leads[0]["row"] == 2
+    assert csd.confidence_band("High 95") == "High"
+    assert csd.confidence_band("Medium 70") == "Medium"
+    assert csd.confidence_band("Low 35") == "Low"
+    assert csd.confidence_band("Promoted to Tier A by live check") == ""
+    assert csd.confidence_band("") == ""
+
+
+def test_medium_low_tierb_excluded_without_live_check():
+    # A Medium or Low lead that was not live-checked stays out until
+    # its check runs. A Tier B row with no band in Z also stays out.
+    leads, _ = csd.compile_leads(
+        [row(verified="Automated check only", notes="Medium 70")], "abu-dhabi")
+    assert len(leads) == 0
+    leads, _ = csd.compile_leads(
+        [row(verified="Automated check only", notes="Low 35")], "abu-dhabi")
+    assert len(leads) == 0
+    leads, _ = csd.compile_leads(
+        [row(verified="Automated check only", notes="")], "abu-dhabi")
+    assert len(leads) == 0
+
+
+def test_verified_low_included():  # A Low lead that passed the live
+    # check (V Verified, Z the promotion note) reaches the doc.
+    leads, _ = csd.compile_leads(
+        [row(verified="Verified",
+             notes="Promoted to Tier A by live WhatsApp Web check 2026-12-05: number confirmed on WhatsApp.")],
+        "abu-dhabi")
+    assert len(leads) == 1 and leads[0]["row"] == 2
+
+
 def test_render_doc_has_video_followup():  # Joe, Dec 5, 2026: when a lead
     # replies YES, the runner sends the category clip from
     # /home/saul/Comprez/tenant-base/wa-videos/ with the caption below.
@@ -164,6 +202,9 @@ TESTS = [test_phone_parse, test_phone_prefers_mobile_over_landline,
          test_local_number_is_skipped, test_city_match, test_compile_leads_filters,
          test_phone_fallback_ac, test_batches,
          test_render_doc_has_no_ai_agent_check,
+         test_high_tierb_included_without_live_check,
+         test_medium_low_tierb_excluded_without_live_check,
+         test_verified_low_included,
          test_render_doc_has_video_followup,
          test_render_doc_carries_draft_verbatim,
          test_render_doc_escapes_pipe_in_draft]
