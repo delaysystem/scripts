@@ -123,13 +123,27 @@ def is_hongkong_landline(phone):
     if len(d) == 8 and d[0] in "23569":
         return d[0] in "23"
     return False
+# Singapore landline filter. Singapore numbers are +65 + 8 digits. Mobiles
+# start with 8 or 9; landlines start with 6. A Singapore landline
+# cannot be on WhatsApp, so it is not a WhatsApp candidate. Added Dec 5,
+# 2026 (Singapore ultra-marathon).
+def is_singapore_landline(phone):
+    """True if the phone is a Singapore landline, which cannot be on WhatsApp."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("65") and len(d) == 10:
+        return d[2] == "6"
+    if len(d) == 8 and d[0] in "689":
+        return d[0] == "6"
+    return False
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
            "Accept": "text/html,application/xhtml+xml"}
 
 def is_landline_number(digits):
     """True if a digit string is a landline (or toll-free) number in any
-    country the pipeline filters (UAE, Qatar, Bahrain, Hong Kong). A wa.me link that
+    country the pipeline filters (UAE, Qatar, Bahrain, Hong Kong, Singapore). A wa.me link that
     carries such a number does NOT confirm WhatsApp. Added Dec 4, 2026
     (Manama run: three sites link a +973 1... landline on wa.me)."""
     d = re.sub(r"\D", "", digits or "")
@@ -137,7 +151,8 @@ def is_landline_number(digits):
         return False
     return (is_uae_landline(d) or is_qatar_landline(d)
             or is_qatar_tollfree(d) or is_bahrain_landline(d)
-            or is_bahrain_tollfree(d) or is_hongkong_landline(d))
+            or is_bahrain_tollfree(d) or is_hongkong_landline(d)
+            or is_singapore_landline(d))
 
 
 def normalize_phone(phone, country="MX"):
@@ -161,6 +176,12 @@ def normalize_phone(phone, country="MX"):
         # Mexican +52 1 number).
         if d.startswith(("974", "971", "973")):
             return ""
+        # Singapore +65 is also 10 digits (65 + 8 digits) and IS a full
+        # international number: return it as-is, never prepend a prefix.
+        # Without this a +65 mobile became a fake Mexican +521 number.
+        # Added Dec 5, 2026 (Singapore run).
+        if d.startswith("65"):
+            return d
         return ("521" if country in ("MX", "Mexico") else "1") + d
     return d
 
@@ -212,15 +233,18 @@ def find_for_lead(lead):
                 "website": website, "whatsapp_e164": e164(wa_digits),
                 "whatsapp_digits": wa_digits, "confidence": "confirmed",
                 "source": source, "wa_me_url": f"https://wa.me/{wa_digits}"}
-    # A UAE/Qatar/Bahrain landline (or Qatar/Bahrain toll-free number) is
-    # not a WhatsApp number, so it is not a candidate. It is recorded as
-    # "landline" with no WhatsApp number, so nothing downstream treats it
-    # as a WhatsApp contact path. Checked before normalize_phone: a
-    # toll-free number normalizes to "" (unusable), so the check must not
-    # depend on cand.
+    # A UAE/Qatar/Bahrain/Hong Kong/Singapore landline (or Qatar/Bahrain
+    # toll-free number) is not a WhatsApp number, so it is not a
+    # candidate. It is recorded as "landline" with no WhatsApp number, so
+    # nothing downstream treats it as a WhatsApp contact path. Checked
+    # before normalize_phone: a toll-free number normalizes to ""
+    # (unusable), so the check must not depend on cand. Hong Kong and
+    # Singapore were missing here until the Singapore run (Dec 5, 2026)
+    # caught it: a +852 2... landline was wrongly "candidate".
     if (is_uae_landline(phone) or is_qatar_landline(phone)
             or is_qatar_tollfree(phone) or is_bahrain_landline(phone)
-            or is_bahrain_tollfree(phone)):
+            or is_bahrain_tollfree(phone) or is_hongkong_landline(phone)
+            or is_singapore_landline(phone)):
         return {"name": name, "place_id": lead.get("place_id", ""), "phone": phone,
                 "website": website, "whatsapp_e164": "", "whatsapp_digits": "",
                 "confidence": "landline",

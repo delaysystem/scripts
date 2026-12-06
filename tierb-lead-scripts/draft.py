@@ -22,10 +22,10 @@ reservations or bookings: it is general.
        The {questions} name the SPECIFIC services the business lists on its site
        (e.g. "implants, whitening") instead of the generic word "services",
        when the gap check found them.
-  4. CTA: "¿Le mando un clip de 45 segundos donde el asistente agenda una
-     {noun}?" / "Want me to send a 45-second clip of the assistant booking a {noun}?"
+  4. CTA: "¿Le mando un clip de 50 segundos donde el asistente agenda una
+     {noun}?" / "Want me to send a 50 second clip of the assistant booking a {noun}?"
      Variant B (A/B test): "Responda SÍ y le mando un clip..." / "Reply YES and
-     I'll send a 45-second clip...".
+     I'll send a 50 second clip...".
   5. Sign-off: "Maximo"
 
 Follow-ups (Dec 2, 2026): Touch #2 (3 days after Touch #1) and Touch #3
@@ -300,12 +300,12 @@ def build(c, channel=None, variant="A", lang=None):
             # Variant B is a statement ("Reply YES and I'll send..."), not a
             # question, so it ends with a period (Joe, Dec 4, 2026: the
             # question mark is not necessary). Variant A stays a question.
-            return f"Reply YES and I'll send a 45-second clip of the assistant booking {art_en} {noun_en}."
-        return f"Want me to send a 45-second clip of the assistant booking {art_en} {noun_en}?"
+            return f"Reply YES and I'll send a 50 second clip of the assistant booking {art_en} {noun_en}."
+        return f"Want me to send a 50 second clip of the assistant booking {art_en} {noun_en}?"
     def cta_es():
         if variant == "B":
-            return f"Responda SÍ y le mando un clip de 45 segundos donde el asistente agenda una {noun_es}."
-        return f"¿Le mando un clip de 45 segundos donde el asistente agenda una {noun_es}?"
+            return f"Responda SÍ y le mando un clip de 50 segundos donde el asistente agenda una {noun_es}."
+        return f"¿Le mando un clip de 50 segundos donde el asistente agenda una {noun_es}?"
     def render(nm):
         if english:
             return (f"{greeting_en(nm)} {PROBLEM_EN[gap_key].format(noun=noun_en, noun_plural=plural_en(noun_en), channel=channel_en)} "
@@ -370,22 +370,22 @@ def build_followup(c, touch, channel=None, lang=None, variant="A"):
             greet = f"Hi {dm}," if dm else f"Hi team at {name},"
             return (f"{greet} I wrote about an AI assistant {t2_ch_en}. It answers "
                     f"questions, cancels bookings, and sends reminders, 24/7. Want me to send a "
-                    f"45-second clip of it booking {art_en} {noun_en}? Maximo", "en")
+                    f"50 second clip of it booking {art_en} {noun_en}? Maximo", "en")
         greet = f"Hola {dm}," if dm else f"Hola equipo de {name},"
         return (f"{greet} le escribí sobre un asistente de IA {t2_ch_es}. Responde "
                 f"preguntas, cancela citas y manda recordatorios, 24 horas. ¿Le mando un clip "
-                f"de 45 segundos donde el asistente agenda una {noun_es}? Maximo", "es")
+                f"de 50 segundos donde el asistente agenda una {noun_es}? Maximo", "es")
     # Touch #3: the final check-in. Names the clip in the CTA so the reader
     # knows exactly what they get.
     if english:
         greet = f"Hi {dm}," if dm else f"Hi team at {name},"
         return (f"{greet} last note on this. An AI assistant {t3_ch_en} would answer "
                 f"questions and book {plural_en(noun_en)} while you work. If that is useful, reply and "
-                f"I'll send a 45-second clip of it booking {art_en} {noun_en}. Maximo", "en")
+                f"I'll send a 50 second clip of it booking {art_en} {noun_en}. Maximo", "en")
     greet = f"Hola {dm}," if dm else f"Hola equipo de {name},"
     return (f"{greet} última nota sobre esto. Un asistente de IA {t3_ch_es} respondería "
             f"preguntas y agendaría {noun_es}s mientras trabaja. Si le sirve, responda y le "
-            f"mando un clip de 45 segundos donde el asistente agenda una {noun_es}. Maximo", "es")
+            f"mando un clip de 50 segundos donde el asistente agenda una {noun_es}. Maximo", "es")
 
 def check(draft):
     problems = []
@@ -399,7 +399,7 @@ def check(draft):
     for bad in ["verified", "verificado", "http", "Subject:", "[", "]"]:
         if bad in draft:
             problems.append(f"contains {bad!r}")
-    if "clip de 45 segundos donde" not in draft and "45-second clip of" not in draft:
+    if "clip de 50 segundos donde" not in draft and "50 second clip of" not in draft:
         problems.append("CTA does not name what the clip shows")
     return problems
 

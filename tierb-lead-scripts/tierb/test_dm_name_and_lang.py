@@ -218,18 +218,18 @@ def test_variant_b_cta_is_a_statement():
                  "has_ai_chatbot": False, "strong_booking": False},
     }
     draft_b, _, _ = build(row_en, channel="whatsapp", variant="B")
-    assert "Reply YES and I'll send a 45-second clip of the assistant booking a visit. Maximo" in draft_b, draft_b[-80:]
+    assert "Reply YES and I'll send a 50 second clip of the assistant booking a visit. Maximo" in draft_b, draft_b[-80:]
     draft_a, _, _ = build(row_en, channel="whatsapp", variant="A")
-    assert "Want me to send a 45-second clip of the assistant booking a visit? Maximo" in draft_a, draft_a[-80:]
+    assert "Want me to send a 50 second clip of the assistant booking a visit? Maximo" in draft_a, draft_a[-80:]
     row_es = dict(row_en)
     row_es["address"] = {"country": "MX"}
     row_es["site"] = {"fetch": "ok", "english_ratio": 0.1,
                       "has_ai_chatbot": False, "strong_booking": False}
     draft_b_es, lang_es, _ = build(row_es, channel="whatsapp", variant="B")
     assert lang_es == "es"
-    assert "Responda SÍ y le mando un clip de 45 segundos donde el asistente agenda una cita. Maximo" in draft_b_es, draft_b_es[-80:]
+    assert "Responda SÍ y le mando un clip de 50 segundos donde el asistente agenda una cita. Maximo" in draft_b_es, draft_b_es[-80:]
     draft_a_es, _, _ = build(row_es, channel="whatsapp", variant="A")
-    assert "¿Le mando un clip de 45 segundos donde el asistente agenda una cita? Maximo" in draft_a_es, draft_a_es[-80:]
+    assert "¿Le mando un clip de 50 segundos donde el asistente agenda una cita? Maximo" in draft_a_es, draft_a_es[-80:]
 
 
 def test_dm_doha_chrome_rejected():

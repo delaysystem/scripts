@@ -143,9 +143,19 @@ def _is_hongkong_landline(phone):
         (len(d) == 8 and d[0] in "23")
 
 
+def _is_singapore_landline(phone):
+    """True for a Singapore landline: +65 + 8 digits starting with 6,
+    or a local 8-digit number starting with 6. Mobiles start with 8 or 9.
+    Added Dec 5, 2026 (Singapore ultra-marathon).
+    Mirrors gapcheck/whatsapp_finder."""
+    d = _digits(phone)
+    return (d.startswith("65") and len(d) == 10 and d[2] == "6") or \
+        (len(d) == 8 and d[0] == "6")
+
+
 def _is_landline_number(digits):
     """True if a digit string is a landline (or toll-free) number in any
-    country the pipeline filters (UAE, Qatar, Bahrain, Hong Kong). Defense in depth
+    country the pipeline filters (UAE, Qatar, Bahrain, Hong Kong, Singapore). Defense in depth
     for whatsapp_number_for_ab: a finder-confirmed wa.me number that is
     itself a landline must never be labelled 'WhatsApp ...'. Added
     Dec 4, 2026 (Manama run: three sites link a +973 1... landline
@@ -157,7 +167,8 @@ def _is_landline_number(digits):
             (d.startswith(("971800", "974800", "973800")) and len(d) == 10):
         return True
     return (_is_qatar_landline(d) or _is_uae_landline(d)
-            or _is_bahrain_landline(d) or _is_hongkong_landline(d))
+            or _is_bahrain_landline(d) or _is_hongkong_landline(d)
+            or _is_singapore_landline(d))
 
 
 def _is_uae_landline(phone):
@@ -168,7 +179,7 @@ def _is_uae_landline(phone):
         (len(d) == 9 and d[0] in "234679")
 
 
-_KNOWN_CCS = ("974", "971", "966", "965", "968", "973", "962", "961", "852",
+_KNOWN_CCS = ("974", "971", "966", "965", "968", "973", "962", "961", "852", "65",
               "234", "254", "52", "44", "33", "49", "31", "34", "61",
               "91", "63", "62", "81", "82", "55", "27", "20", "1")
 
