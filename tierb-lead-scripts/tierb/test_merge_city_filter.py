@@ -107,11 +107,31 @@ def test_riffa_arabic_alias():
     assert not harvest.city_matches("Riffa", "Manama", "")
 
 
+def test_country_name_normalizes_to_iso_code():
+    # Toronto, Dec 5, 2026: --country Canada kept 0 of 2,832 places
+    # because local-search returns address.country as "CA". A full name
+    # now maps to its ISO code; a 2-letter code passes through unchanged.
+    import harvest
+    assert harvest.normalize_country("Canada") == "CA"
+    assert harvest.normalize_country("CA") == "CA"
+    assert harvest.normalize_country("ca") == "CA"
+    assert harvest.normalize_country("Australia") == "AU"
+    assert harvest.normalize_country("United Kingdom") == "GB"
+    assert harvest.normalize_country("UK") == "GB"
+    assert harvest.normalize_country("Bahrain") == "BH"
+    assert harvest.normalize_country("New Zealand") == "NZ"
+    assert harvest.normalize_country("Malaysia") == "MY"
+    assert harvest.normalize_country("South Africa") == "ZA"
+    assert harvest.normalize_country("Mexico") == "MX"
+    assert harvest.normalize_country("MX") == "MX"
+
+
 TESTS = [test_arabic_and_neighborhood_localities_kept,
          test_blocklist_still_applied,
          test_rerun_merge_accepts_list_channel,
          test_muharraq_arabic_alias,
-         test_riffa_arabic_alias]
+         test_riffa_arabic_alias,
+         test_country_name_normalizes_to_iso_code]
 
 if __name__ == "__main__":
     for t in TESTS:

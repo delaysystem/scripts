@@ -92,6 +92,33 @@ def city_matches(city, locality, region):
             return True
     return False
 
+# Country names to ISO codes. local-search returns address.country as the
+# ISO code ("CA", "AU", "GB"), but --country is easy to pass as a full name
+# ("Canada"); a name that does not match the ISO code rejects every result
+# (Toronto, Dec 5, 2026: --country Canada kept 0 of 2,832 places because
+# the country field is "CA"). normalize_country maps a full name to its
+# code and passes a 2-letter code through unchanged, so either form works.
+COUNTRY_ALIASES = {
+    "mexico": "MX", "canada": "CA", "united states": "US", "usa": "US",
+    "us": "US", "united kingdom": "GB", "uk": "GB", "great britain": "GB",
+    "australia": "AU", "bahrain": "BH", "new zealand": "NZ",
+    "malaysia": "MY", "south africa": "ZA", "united arab emirates": "AE",
+    "uae": "AE", "qatar": "QA", "hong kong": "HK", "singapore": "SG",
+    "spain": "ES", "france": "FR", "germany": "DE", "netherlands": "NL",
+    "ireland": "IE",
+}
+
+
+def normalize_country(country):
+    """Return the ISO code for a --country value: a full name ("Canada")
+    maps to its code ("CA"); "UK" maps to "GB"; a 2-letter code passes
+    through unchanged."""
+    c = (country or "").strip()
+    alias = COUNTRY_ALIASES.get(c.lower())
+    if alias:
+        return alias
+    return c.upper()
+
 # Non-SMBs that slip in from broad place queries and must be dropped before the
 # gap check. Added Dec 2, 2026 after Holiday Inn, Ibis, Cinepolis, a monument,
 # and a customs office reached the Tijuana pilot. Expanded Dec 2, 2026 after the
@@ -214,6 +241,9 @@ def main():
     ap.add_argument("--type-offset", type=int, default=0,
                     help="rotate the specific-type slice (default 0)")
     args = ap.parse_args()
+    # Normalize --country to its ISO code ("Canada" -> "CA"): local-search
+    # returns address.country as the code, and a name rejects every result.
+    args.country = normalize_country(args.country)
 
     seen = {}
     per_vertical = {}
