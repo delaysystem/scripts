@@ -303,7 +303,30 @@ def extract_dm_name(text, name="", description=""):
                     # None is a person's name.
                     "sign", "mobile", "london", "click", "selection",
                     "direction", "directions", "keep", "members",
-                    "member", "let", "medispa"}
+                    "member", "let", "medispa",
+                    # Toronto audit, Dec 5, 2026 (19-city run): the DM
+                    # extractor greeted site-chrome/role/generic words on
+                    # 37 appended rows ("Hi Dr. Unit", "Hi Dr.
+                    # Chiropractor", "Hi Evolve", "Hi Plan", "Hi Homepage",
+                    # "Hi Toronto", "Hi Veterinary", "Hi Dr. Rehab",
+                    # "Hi Canadian", "Hi Masterclasses", "Hi Dr. Montreal",
+                    # "Hi Help", "Hi Dr. Kanata", "Hi Oakville",
+                    # "Hi Testimonials", "Hi Offers", "Hi Teeth",
+                    # "Hi Dr. Facial", "Hi Work", "Hi Top",
+                    # "Hi Dr. Dentistry", "Hi Up", "Hi Dr. Owner", "Hi If",
+                    # "Hi Dr. Neuroscientist", "Hi Confidentiality",
+                    # "Hi Featured", "Hi Guides", "Hi Dr. Practice",
+                    # "Hi Gate", "Hi Estimate", "Hi Project", "Hi Dr. Anti",
+                    # "Hi Consortia"). None is a person's name.
+                    "unit", "chiropractor", "evolve", "plan", "homepage",
+                    "toronto", "veterinary", "rehab", "canadian",
+                    "masterclasses", "masterclass", "montreal", "help",
+                    "kanata", "oakville", "testimonials", "testimonial",
+                    "offers", "offer", "teeth", "tooth", "facial",
+                    "work", "top", "dentistry", "up", "owner", "if",
+                    "neuroscientist", "confidentiality", "featured",
+                    "guides", "guide", "practice", "gate", "estimate",
+                    "project", "anti", "consortia", "consortium"}
     def _is_business_word(w):
         # A business-type word, singular or plural ("Clinics" is a clinic).
         lw = w.lower()

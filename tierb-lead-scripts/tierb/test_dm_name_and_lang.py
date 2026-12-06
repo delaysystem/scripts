@@ -342,6 +342,57 @@ def test_dm_london_chrome_rejected():
         assert got is None, (t, got)
 
 
+def test_dm_toronto_chrome_rejected():
+    # Toronto audit, Dec 5, 2026 (19-city run): the DM extractor greeted
+    # site-chrome/role/generic words on 37 appended rows. All fixed in the
+    # sheet; the guard belongs in the script so no future draft greets them.
+    junk_texts = [
+        "Contact Unit 5",
+        "Dr. Chiropractor on staff",
+        "Contact Evolve program",
+        "Contact Plan your visit",
+        "Contact Homepage",
+        "Contact Toronto office",
+        "Contact Veterinary clinic",
+        "Dr. Rehab services",
+        "Contact Canadian office",
+        "Contact Masterclasses schedule",
+        "Contact Masterclass schedule",
+        "Dr. Montreal clinic",
+        "Contact Help desk",
+        "Dr. Kanata office",
+        "Contact Oakville branch",
+        "Contact Testimonials page",
+        "Contact Testimonial page",
+        "Contact Offers page",
+        "Contact Offer details",
+        "Contact Teeth whitening",
+        "Contact Tooth extraction",
+        "Dr. Facial treatments",
+        "Contact Work with us",
+        "Contact Top doctors",
+        "Dr. Dentistry department",
+        "Contact Up to date",
+        "Dr. Owner of the clinic",
+        "Contact If you need help",
+        "Dr. Neuroscientist on staff",
+        "Contact Confidentiality policy",
+        "Contact Featured services",
+        "Contact Guides page",
+        "Contact Guide to services",
+        "Dr. Practice manager",
+        "Contact Gate entrance",
+        "Contact Estimate request",
+        "Contact Project gallery",
+        "Dr. Anti aging clinic",
+        "Contact Consortia partners",
+        "Contact Consortium members",
+    ]
+    for t in junk_texts:
+        got = extract_dm_name(t, "", "")
+        assert got is None, (t, got)
+
+
 def test_dm_riffa_specialty_stripped():
     # Riffa run, Dec 4, 2026: "Dr. Mohamed Alolayan Orthodontics and
     # Dental Center" produced the DM "Dr. Orthodontics" because the
@@ -360,6 +411,7 @@ TESTS = [test_dm_junk_rejected, test_dm_real_names_kept,
          test_dm_sharjah_junk_rejected,
          test_dm_doha_chrome_rejected,
          test_dm_london_chrome_rejected,
+         test_dm_toronto_chrome_rejected,
          test_dm_riffa_specialty_stripped,
          test_build_name_never_ends_on_dangling_preposition,
          test_build_lang_override, test_build_lang_default_unchanged,
