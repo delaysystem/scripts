@@ -393,6 +393,26 @@ def test_dm_toronto_chrome_rejected():
         assert got is None, (t, got)
 
 
+def test_dm_bahrain_chrome_rejected():
+    # Bahrain audit, Dec 5, 2026 (19-city run): the DM extractor greeted
+    # site-chrome/role/generic words on 8 appended rows. All fixed in the
+    # sheet; the guard belongs in the script so no future draft greets them.
+    junk_texts = [
+        "Dr. Urology department",
+        "Contact Every day",
+        "Dr. Healthcare services",
+        "Contact Facilities management",
+        "Contact Facility rental",
+        "Dr. Eye clinic",
+        "Contact Art gallery",
+        "Contact Late opening",
+        "Contact Social media",
+    ]
+    for t in junk_texts:
+        got = extract_dm_name(t, "", "")
+        assert got is None, (t, got)
+
+
 def test_dm_riffa_specialty_stripped():
     # Riffa run, Dec 4, 2026: "Dr. Mohamed Alolayan Orthodontics and
     # Dental Center" produced the DM "Dr. Orthodontics" because the
@@ -412,6 +432,7 @@ TESTS = [test_dm_junk_rejected, test_dm_real_names_kept,
          test_dm_doha_chrome_rejected,
          test_dm_london_chrome_rejected,
          test_dm_toronto_chrome_rejected,
+         test_dm_bahrain_chrome_rejected,
          test_dm_riffa_specialty_stripped,
          test_build_name_never_ends_on_dangling_preposition,
          test_build_lang_override, test_build_lang_default_unchanged,

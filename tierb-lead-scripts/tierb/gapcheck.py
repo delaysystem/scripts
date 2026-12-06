@@ -326,7 +326,15 @@ def extract_dm_name(text, name="", description=""):
                     "work", "top", "dentistry", "up", "owner", "if",
                     "neuroscientist", "confidentiality", "featured",
                     "guides", "guide", "practice", "gate", "estimate",
-                    "project", "anti", "consortia", "consortium"}
+                    "project", "anti", "consortia", "consortium",
+                    # Bahrain audit, Dec 5, 2026 (19-city run): the DM
+                    # extractor greeted site-chrome/role/generic words on
+                    # 8 appended rows ("Hi Dr. Urology", "Hi Every",
+                    # "Hi Dr. Healthcare", "Hi Facilities", "Hi Dr. Eye",
+                    # "Hi Art", "Hi Late", "Hi Social"). None is a
+                    # person's name.
+                    "urology", "every", "healthcare", "facilities",
+                    "facility", "eye", "art", "late", "social"}
     def _is_business_word(w):
         # A business-type word, singular or plural ("Clinics" is a clinic).
         lw = w.lower()

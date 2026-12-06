@@ -94,7 +94,12 @@ SPANISH_WORDS = ("hola", "usted", "gracias", "usted,", "clínica", "estética",
 
 
 def norm_name(n):
-    return re.sub(r"[^a-z0-9]+", " ", (n or "").lower()).strip()
+    # Unicode-aware: \w keeps letters from any script (Arabic business
+    # names normalize to their Arabic text, not to ""). The ASCII-only
+    # [^a-z0-9] pattern stripped every Arabic letter, so a real Arabic
+    # name normalized to "" and was wrongly flagged as a junk name
+    # (Manama audit, Dec 5, 2026: three Arabic clinic/spa/lawyer names).
+    return re.sub(r"[^\w]+", " ", (n or "").lower()).strip()
 
 
 def host_of(url):
