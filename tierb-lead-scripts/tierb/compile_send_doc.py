@@ -136,7 +136,33 @@ def ab_phone(field):
         return 2
 
     best = min(matches, key=lambda m: (priority(m), m.start()))
-    return best.group(0)
+    # The match can run past the number into a label, e.g. the AB field
+    # "Phone +85228666289 (landline)" matches "+85228666289 (". A phone
+    # number ends with a digit, so strip any trailing non-digits.
+    return re.sub(r"\D+$", "", best.group(0))
+
+
+def is_landline_number(phone):
+    """True when `phone` matches a known landline pattern for our
+    WhatsApp countries. A landline cannot receive WhatsApp messages,
+    so a lead whose only number is a landline never reaches a send
+    doc. Prefixes from the pipeline landline filters (gapcheck.py):
+    Hong Kong +852 2/3, Singapore +65 6, UAE +971 2/3/4/6/7/9,
+    Qatar +974 4 (and 800 toll-free), Bahrain +973 1 (and 800).
+    Unknown countries return False: never guess a landline.
+    """
+    d = digits_only(phone)
+    if d.startswith("852") and len(d) > 3 and d[3] in "23":
+        return True
+    if d.startswith("65") and len(d) > 2 and d[2] == "6":
+        return True
+    if d.startswith("971") and len(d) > 3 and d[3] in "234679":
+        return True
+    if d.startswith("974") and (d[3:6] == "800" or (len(d) > 3 and d[3] == "4")):
+        return True
+    if d.startswith("973") and (d[3:6] == "800" or (len(d) > 3 and d[3] == "1")):
+        return True
+    return False
 
 
 def slugify(text):
@@ -232,7 +258,26 @@ def compile_leads(rows, city):
                             "draft is %d words (over %d)"
                             % (draft_word_count(draft), MAX_DRAFT_WORDS)))
             continue
-        phone = ab_phone(g(COL_WHATSAPP)) or ab_phone(g(COL_PHONE))
+        phone = ""
+        any_phone = False
+        for field in (g(COL_WHATSAPP), g(COL_PHONE)):
+            p = ab_phone(field)
+            if p:
+                any_phone = True
+                if not is_landline_number(p):
+                    phone = p
+                    break
+        if not phone:
+            # Every number in AB/AC is a landline (or there is none).
+            # A landline cannot receive WhatsApp messages, so the lead
+            # never reaches the doc. (Joe, Dec 5, 2026: 36 Hong Kong
+            # landlines reached the send doc before this check.)
+            if any_phone:
+                skipped.append((row, name,
+                                "no WhatsApp-capable number (landline only)"))
+            else:
+                skipped.append((row, name, "no phone number in AB/AC"))
+            continue
         if len(digits_only(phone)) < 8:
             skipped.append((row, name, "no phone number in AB/AC"))
             continue

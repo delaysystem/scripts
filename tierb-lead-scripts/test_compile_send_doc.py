@@ -225,3 +225,56 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def test_ab_phone_strips_trailing_label_paren():
+    # The AB field "Phone +85228666289 (landline)" used to match
+    # "+85228666289 (" because the regex allows parens. A phone number
+    # ends with a digit.
+    assert csd.ab_phone("Phone +85228666289 (landline)") == "+85228666289"
+
+
+def test_is_landline_number():
+    assert csd.is_landline_number("+85228666289")      # HK landline, starts 2
+    assert csd.is_landline_number("+85231234567")      # HK landline, starts 3
+    assert not csd.is_landline_number("+85268220909")  # HK mobile, starts 6
+    assert not csd.is_landline_number("+85255331936")  # HK mobile, starts 5
+    assert csd.is_landline_number("+6565344843")       # SG landline, starts 6
+    assert not csd.is_landline_number("+6589525058")   # SG mobile, starts 8
+    assert csd.is_landline_number("+97126414400")      # UAE landline, starts 2
+    assert not csd.is_landline_number("+971554360146") # UAE mobile, starts 5
+    assert csd.is_landline_number("+97444123456")      # Qatar landline, starts 4
+    assert csd.is_landline_number("+97480012345")      # Qatar toll-free
+    assert not csd.is_landline_number("+97455123456")  # Qatar mobile, starts 5
+    assert csd.is_landline_number("+97317123456")      # Bahrain landline, starts 1
+    assert not csd.is_landline_number("+97333123456")  # Bahrain mobile, starts 3
+    assert not csd.is_landline_number("+525512345678") # Mexico, unknown: never guess
+
+
+def _row(**kw):
+    r = [""] * 33
+    r[csd.COL_NAME] = kw.get("name", "Test Business")
+    r[csd.COL_LOCATION] = kw.get("location", "Hong Kong")
+    r[csd.COL_VERIFIED] = kw.get("verified", "Verified")
+    r[csd.COL_CHANNEL] = kw.get("channel", "WhatsApp")
+    r[csd.COL_STATUS] = kw.get("status", "Not Contacted")
+    r[csd.COL_DRAFT] = kw.get("draft", "Hi team, test draft. Maximo")
+    r[csd.COL_WHATSAPP] = kw.get("ab", "")
+    r[csd.COL_PHONE] = kw.get("ac", "")
+    return r
+
+
+def test_landline_only_lead_skipped():
+    leads, skipped = csd.compile_leads(
+        [_row(ab="Phone +85228666289 (landline)")], "hong-kong")
+    assert leads == []
+    assert len(skipped) == 1 and "landline" in skipped[0][2]
+
+
+def test_landline_in_ab_mobile_in_ac_uses_mobile():
+    leads, skipped = csd.compile_leads(
+        [_row(ab="Phone +85228666289 (landline)",
+              ac="WhatsApp +85268220909")], "hong-kong")
+    assert len(leads) == 1
+    assert leads[0]["phone"] == "+85268220909"
+    assert skipped == []
