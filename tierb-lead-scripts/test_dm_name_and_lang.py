@@ -317,6 +317,31 @@ def test_dm_doha_chrome_rejected():
         assert got is None, (t, got)
 
 
+def test_dm_london_chrome_rejected():
+    # London audit, Dec 5, 2026 (19-city run): the DM extractor greeted
+    # site-chrome words on 11 appended rows ("Hi Sign", "Hi Mobile",
+    # "Hi London", "Hi Click", "Hi Selection", "Hi Direction", "Hi Keep",
+    # "Hi Members", "Hi Let", "Hi Dr. Medispa"). All fixed in the sheet;
+    # the guard belongs in the script so no future draft greets them.
+    junk_texts = [
+        "Contact Sign in to continue",
+        "Contact Mobile number",
+        "Contact London office",
+        "Contact Click here",
+        "Contact Selection menu",
+        "Contact Direction to the clinic",
+        "Contact Directions to the clinic",
+        "Contact Keep in touch",
+        "Contact Members area",
+        "Contact Member login",
+        "Contact Let us help you",
+        "Dr. Medispa clinic",
+    ]
+    for t in junk_texts:
+        got = extract_dm_name(t, "", "")
+        assert got is None, (t, got)
+
+
 def test_dm_riffa_specialty_stripped():
     # Riffa run, Dec 4, 2026: "Dr. Mohamed Alolayan Orthodontics and
     # Dental Center" produced the DM "Dr. Orthodontics" because the
@@ -334,6 +359,7 @@ def test_dm_riffa_specialty_stripped():
 TESTS = [test_dm_junk_rejected, test_dm_real_names_kept,
          test_dm_sharjah_junk_rejected,
          test_dm_doha_chrome_rejected,
+         test_dm_london_chrome_rejected,
          test_dm_riffa_specialty_stripped,
          test_build_name_never_ends_on_dangling_preposition,
          test_build_lang_override, test_build_lang_default_unchanged,

@@ -292,7 +292,18 @@ def extract_dm_name(text, name="", description=""):
                     "previous", "guarantee", "part", "creator",
                     "november", "order", "describe", "client",
                     "booking", "scroll", "singapore", "products",
-                    "lens"}
+                    "lens",
+                    # London audit, Dec 5, 2026 (19-city run): the DM
+                    # extractor greeted site-chrome words on 11 rows:
+                    # "Sign" (Sign in), "Mobile" (Mobile menu), "London"
+                    # (the city), "Click" (Click here), "Selection"
+                    # (Select dropdown), "Direction" (Directions),
+                    # "Keep" (Keep...), "Members" (Members area), "Let"
+                    # (Let us...), "Dr. Medispa" (the business type).
+                    # None is a person's name.
+                    "sign", "mobile", "london", "click", "selection",
+                    "direction", "directions", "keep", "members",
+                    "member", "let", "medispa"}
     def _is_business_word(w):
         # A business-type word, singular or plural ("Clinics" is a clinic).
         lw = w.lower()
