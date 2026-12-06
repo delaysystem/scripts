@@ -127,11 +127,18 @@ def word_count(draft):
 def _has_vertical(name, keywords):
     """True if any keyword matches as a whole word (or word start for the
     multi-word ones). A plain substring match misfires: "ent" is inside
-    "Embankment" and "Covent", "vet" is inside "veteran"."""
+    "Embankment" and "Covent", "vet" is inside "veteran". "ent" is
+    matched as a WHOLE word only: a prefix match fires on "Enterprises"
+    ("Al Premji Enterprises Ltd" is not a clinic, Vancouver audit,
+    Dec 5, 2026), while a whole-word match still catches a real ENT
+    clinic ("Calgary ENT Consultants")."""
     hay = " " + re.sub(r"[^a-z0-9]+", " ", (name or "").lower()) + " "
     for kw in keywords:
         if " " in kw:
             if f" {kw} " in hay:
+                return True
+        elif kw == "ent":
+            if re.search(r"\bent\b", hay):
                 return True
         elif re.search(rf"\b{re.escape(kw)}", hay):
             return True
@@ -203,7 +210,12 @@ def main():
         # Junk names.
         if norm_name(name) == city or norm_name(name) == "":
             remove(r, "junk name: city name or empty")
-        elif lname.rstrip().endswith(BUILDING_WORDS) and len(name.split()) <= 3:
+        elif (lname.rstrip().endswith(BUILDING_WORDS)
+              and len(name.split()) <= 3
+              and "off-road" not in lname and "off road" not in lname):
+            # "Off-Road" is a business descriptor (an off-road vehicle
+            # shop), not a street name. "North Shore Off-Road" is a real
+            # business; the "road" in "off-road" must not trigger this.
             remove(r, f"junk name: ends with a building/street word: '{name}'")
         elif any(p in lname for p in ADDRESS_PHRASES):
             remove(r, f"junk name: address phrase in name: '{name}'")

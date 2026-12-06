@@ -413,6 +413,58 @@ def test_dm_bahrain_chrome_rejected():
         assert got is None, (t, got)
 
 
+def test_dm_canada_chrome_rejected():
+    # Vancouver/Calgary audit, Dec 5, 2026 (19-city run): the DM
+    # extractor greeted site-chrome/role/generic words on 47 appended
+    # rows. All fixed in the sheet; the guard belongs in the script so no
+    # future draft greets them.
+    junk_texts = [
+        "Contact Cart page",
+        "Contact Slide show",
+        "Contact Enquiries desk",
+        "Contact Enquiry form",
+        "Dr. Homeowner insurance",
+        "Contact Travel booking",
+        "Dr. Meet the team",
+        "Dr. Vancouver office",
+        "Dr. Why choose us",
+        "Dr. Upon arrival",
+        "Contact Concept store",
+        "Contact Appstore link",
+        "Contact Reach us",
+        "Dr. Inc corporation",
+        "Contact Linkedin profile",
+        "Contact Media centre",
+        "Dr. Chinese medicine",
+        "Dr. Service department",
+        "Contact Laser treatment",
+        "Contact Spec sheet",
+        "Dr. Suite 200",
+        "Contact Polestar dealer",
+        "Dr. Fotona laser",
+        "Contact Jobs page",
+        "Contact Calgary office",
+        "Dr. Joke of the day",
+        "Contact Send message",
+        "Contact Start here",
+        "Contact Victoria branch",
+        "Contact Instagram page",
+        "Contact Most popular",
+        "Contact Memberships page",
+        "Contact Membership plans",
+        "Contact Area map",
+        "Contact Focus group",
+        "Contact Is this you",
+        "Contact Canada office",
+        "Contact Method statement",
+        "Contact Inquire now",
+        "Contact Shopping cart",
+    ]
+    for t in junk_texts:
+        got = extract_dm_name(t, "", "")
+        assert got is None, (t, got)
+
+
 def test_dm_riffa_specialty_stripped():
     # Riffa run, Dec 4, 2026: "Dr. Mohamed Alolayan Orthodontics and
     # Dental Center" produced the DM "Dr. Orthodontics" because the
@@ -433,6 +485,7 @@ TESTS = [test_dm_junk_rejected, test_dm_real_names_kept,
          test_dm_london_chrome_rejected,
          test_dm_toronto_chrome_rejected,
          test_dm_bahrain_chrome_rejected,
+         test_dm_canada_chrome_rejected,
          test_dm_riffa_specialty_stripped,
          test_build_name_never_ends_on_dangling_preposition,
          test_build_lang_override, test_build_lang_default_unchanged,

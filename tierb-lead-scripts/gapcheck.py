@@ -334,7 +334,30 @@ def extract_dm_name(text, name="", description=""):
                     # "Hi Art", "Hi Late", "Hi Social"). None is a
                     # person's name.
                     "urology", "every", "healthcare", "facilities",
-                    "facility", "eye", "art", "late", "social"}
+                    "facility", "eye", "art", "late", "social",
+                    # Vancouver/Calgary audit, Dec 5, 2026 (19-city run):
+                    # the DM extractor greeted site-chrome/role/generic
+                    # words on 47 appended rows ("Hi Cart", "Hi Slide",
+                    # "Hi Enquiries", "Hi Dr. Homeowner", "Hi Travel",
+                    # "Hi Dr. Meet", "Hi Dr. Vancouver", "Hi Dr. Why",
+                    # "Hi Dr. Upon", "Hi Concept", "Hi Appstore",
+                    # "Hi Reach", "Hi Dr. Inc", "Hi Linkedin", "Hi Media",
+                    # "Hi Dr. Chinese", "Hi Dr. Service", "Hi Laser",
+                    # "Hi Spec", "Hi Dr. Suite", "Hi Polestar",
+                    # "Hi Dr. Fotona", "Hi Jobs", "Hi Calgary",
+                    # "Hi Dr. Joke", "Hi Send", "Hi Start", "Hi Victoria",
+                    # "Hi Instagram", "Hi Most", "Hi Memberships",
+                    # "Hi Area", "Hi Focus", "Hi Is", "Hi Canada",
+                    # "Hi Method", "Hi Inquire", "Hi Shopping"). None is
+                    # a person's name.
+                    "cart", "slide", "enquiries", "enquiry", "homeowner",
+                    "travel", "meet", "vancouver", "why", "upon",
+                    "concept", "appstore", "reach", "inc", "linkedin",
+                    "media", "chinese", "service", "laser", "spec",
+                    "suite", "polestar", "fotona", "jobs", "calgary",
+                    "joke", "send", "start", "victoria", "instagram",
+                    "most", "memberships", "membership", "area", "focus",
+                    "is", "canada", "method", "inquire", "shopping"}
     def _is_business_word(w):
         # A business-type word, singular or plural ("Clinics" is a clinic).
         lw = w.lower()
