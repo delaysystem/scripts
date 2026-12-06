@@ -129,6 +129,20 @@ def test_render_doc_has_no_ai_agent_check():
     assert "never send twice to the same number" in doc.lower()
 
 
+def test_render_doc_has_video_followup():  # Joe, Dec 5, 2026: when a lead
+    # replies YES, the runner sends the category clip from
+    # /home/saul/Comprez/tenant-base/wa-videos/ with the caption below.
+    # The section is baked into the compiler so a regenerate keeps it.
+    leads, _ = csd.compile_leads([row()], "abu-dhabi")
+    doc = csd.render_doc("abu-dhabi", "2026-12-05", leads, [])
+    assert "When a lead replies YES (send the video)" in doc
+    assert "/home/saul/Comprez/tenant-base/wa-videos/" in doc
+    assert "Free, without compromise" in doc
+    assert "Here's the clip. A customer messages after hours." in doc
+    assert "Never send a video from the wrong category" in doc
+    assert "VIDEO SENT" in doc
+
+
 def test_render_doc_carries_draft_verbatim():
     draft = "Hi team at Alpha Salon, you do not have an AI assistant. Maximo"
     leads, _ = csd.compile_leads([row(draft=draft)], "abu-dhabi")
@@ -150,6 +164,7 @@ TESTS = [test_phone_parse, test_phone_prefers_mobile_over_landline,
          test_local_number_is_skipped, test_city_match, test_compile_leads_filters,
          test_phone_fallback_ac, test_batches,
          test_render_doc_has_no_ai_agent_check,
+         test_render_doc_has_video_followup,
          test_render_doc_carries_draft_verbatim,
          test_render_doc_escapes_pipe_in_draft]
 

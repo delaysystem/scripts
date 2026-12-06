@@ -8,7 +8,10 @@ CRM sheet. The doc is the handoff an agent follows to send each
 WhatsApp message with the draft in column Q, through the BrowserOS MCP
 (or Joe's Chrome as a fallback): it explains how to connect the
 BrowserOS MCP server, which tools to use, the exact send procedure per
-lead, and the report format to return. The doc carries the lead list
+lead, and the report format to return. It also carries the video
+follow-up: when a lead replies YES, the runner finds the clip whose
+category fits the business in /home/saul/Comprez/tenant-base/wa-videos/
+and sends it with the caption in the doc. The doc carries the lead list
 inline, so the agent needs no other file.
 
 There is NO AI-agent check in this doc (Joe, Dec 4, 2026). An earlier
@@ -244,7 +247,9 @@ sends a message to anyone not listed below, and nothing sends a draft
 that is not in the table.
 
 Counts: {total_n} leads to send, {batch_n} batches of up to 15,
-{skipped_n} skipped (listed at the end).
+{skipped_n} skipped (listed at the end). When a lead replies YES,
+the video follow-up below says which clip to send and what caption
+goes with it.
 
 ## Prerequisites (do not skip)
 
@@ -338,6 +343,35 @@ For each lead, in order:
    the reason and move on; do not press Enter again.
 5. Save the result to the results file immediately (see below),
    before opening the next lead.
+
+## When a lead replies YES (send the video)
+
+The first message offers a 50 second clip. When a lead replies YES
+(or asks for the clip), send the video, not another text message.
+
+1. Find the video that fits the business. Look in
+   `/home/saul/Comprez/tenant-base/wa-videos/` and pick the video
+   whose category matches the business (dental, salon, medspa,
+   clinic, restaurant, auto, and so on). The business's category is
+   in CRM column D (Industry). If no video fits the business's
+   category, stop that lead and report it.
+   Never send a video from the wrong category.
+2. Attach the video to the same chat the first message went to and
+   send it with this caption, exactly as written:
+
+   > Here's the clip. A customer messages after hours. The assistant
+   > answers in seconds, books the appointment, and moves it when
+   > they reschedule. All on WhatsApp. Want me to customize it with
+   > your hours, services, and prices? Free, without compromise.
+   > Maximo
+
+   The booking noun (appointment, visit, class, booking) follows the
+   business's category, the same as the draft. Use "appointment"
+   unless the business's category uses a different one.
+3. Call `take_snapshot` and confirm the video appears as sent in the
+   chat before moving on. Record VIDEO SENT with the date in the
+   results file. The lead is already marked Contacted from the first
+   message; a video send does not change its CRM status.
 
 ## Batches
 
