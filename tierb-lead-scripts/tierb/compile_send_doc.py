@@ -193,10 +193,16 @@ def is_landline_number(phone):
     so a lead whose only number is a landline never reaches a send
     doc. Prefixes from the pipeline landline filters (gapcheck.py):
     Hong Kong +852 2/3, Singapore +65 6, UAE +971 2/3/4/6/7/9,
-    Qatar +974 4 (and 800 toll-free), Bahrain +973 1 (and 800).
+    Qatar +974 4 (and 800 toll-free), Bahrain +973 1 (and 800),
+    Colombia +57 60 (601 Bogota, 602 Cali, 604 Medellin, 605
+    Barranquilla/Cartagena, 606, 607, 608).
     Unknown countries return False: never guess a landline.
     """
     d = digits_only(phone)
+    if d.startswith("57") and len(d) > 3 and d[2:4] == "60":
+        return True
+    if len(d) == 10 and d.startswith("60"):
+        return True
     if d.startswith("852") and len(d) > 3 and d[3] in "23":
         return True
     if d.startswith("65") and len(d) > 2 and d[2] == "6":

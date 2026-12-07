@@ -201,10 +201,21 @@ def _is_southafrica_landline(phone):
         (len(d) == 10 and d[0] == "0" and d[1] in "12345")
 
 
+def _is_colombia_landline(phone):
+    """True for a Colombian landline: +57 + 10 digits starting with 60
+    (601 Bogota, 602 Cali, 604 Medellin, 605 Barranquilla/Cartagena, 606,
+    607, 608), or a local 10-digit number starting with 60. Mobiles start
+    with 3 (300-359). Added Dec 6, 2026 (Bogota ultra-marathon).
+    Mirrors gapcheck/whatsapp_finder."""
+    d = _digits(phone)
+    return (d.startswith("57") and len(d) == 12 and d[2:4] == "60") or \
+        (len(d) == 10 and d.startswith("60"))
+
+
 def _is_landline_number(digits):
     """True if a digit string is a landline (or toll-free) number in any
     country the pipeline filters (UAE, Qatar, Bahrain, Hong Kong, Singapore,
-    Australia, UK, New Zealand, Malaysia, South Africa). Defense in depth
+    Australia, UK, New Zealand, Malaysia, South Africa, Colombia). Defense in depth
     for whatsapp_number_for_ab: a finder-confirmed wa.me number that is
     itself a landline must never be labelled 'WhatsApp ...'. Added
     Dec 4, 2026 (Manama run: three sites link a +973 1... landline
@@ -219,7 +230,8 @@ def _is_landline_number(digits):
             or _is_bahrain_landline(d) or _is_hongkong_landline(d)
             or _is_singapore_landline(d) or _is_australia_landline(d)
             or _is_uk_landline(d) or _is_newzealand_landline(d)
-            or _is_malaysia_landline(d) or _is_southafrica_landline(d))
+            or _is_malaysia_landline(d) or _is_southafrica_landline(d)
+            or _is_colombia_landline(d))
 
 
 def _is_uae_landline(phone):
@@ -231,7 +243,7 @@ def _is_uae_landline(phone):
 
 
 _KNOWN_CCS = ("974", "971", "966", "965", "968", "973", "962", "961", "852", "65",
-              "234", "254", "52", "44", "33", "49", "31", "34", "61",
+              "234", "254", "52", "57", "44", "33", "49", "31", "34", "61",
               "91", "63", "62", "81", "82", "55", "27", "20", "1")
 
 
@@ -283,7 +295,7 @@ def whatsapp_number_for_ab(phone, wa_status, finder):
         # landline/candidate logic.
     if fconf == "landline" or wa_status == "landline":
         return (f"Phone {phone} (landline)", "landline") if phone else ("", "landline")
-    if phone and (_is_qatar_landline(phone) or _is_uae_landline(phone) or _is_bahrain_landline(phone) or _is_hongkong_landline(phone) or _is_singapore_landline(phone) or _is_australia_landline(phone) or _is_uk_landline(phone) or _is_newzealand_landline(phone) or _is_malaysia_landline(phone) or _is_southafrica_landline(phone)):
+    if phone and (_is_qatar_landline(phone) or _is_uae_landline(phone) or _is_bahrain_landline(phone) or _is_hongkong_landline(phone) or _is_singapore_landline(phone) or _is_australia_landline(phone) or _is_uk_landline(phone) or _is_newzealand_landline(phone) or _is_malaysia_landline(phone) or _is_southafrica_landline(phone) or _is_colombia_landline(phone)):
         return f"Phone {phone} (landline)", "landline"
     if phone:
         return f"WhatsApp {phone}", wa_status

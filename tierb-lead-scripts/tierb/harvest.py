@@ -110,7 +110,7 @@ COUNTRY_ALIASES = {
     "malaysia": "MY", "south africa": "ZA", "united arab emirates": "AE",
     "uae": "AE", "qatar": "QA", "hong kong": "HK", "singapore": "SG",
     "spain": "ES", "france": "FR", "germany": "DE", "netherlands": "NL",
-    "ireland": "IE",
+    "ireland": "IE", "colombia": "CO",
 }
 
 

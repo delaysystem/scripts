@@ -217,13 +217,29 @@ def is_southafrica_landline(phone):
         return d[1] in "12345"
     return False
 
+# Colombia landline filter. Colombian numbers are +57 + 10 digits. Mobiles
+# start with 3 (300-359); landlines start with 60 (601 Bogota, 602 Cali,
+# 604 Medellin, 605 Barranquilla/Cartagena, 606, 607, 608) + 7 digits. A
+# landline cannot be on WhatsApp, so it is not a WhatsApp candidate.
+# Added Dec 6, 2026 (Bogota ultra-marathon).
+def is_colombia_landline(phone):
+    """True if the phone is a Colombian landline, which cannot be on WhatsApp."""
+    d = re.sub(r"\D", "", phone or "")
+    if not d:
+        return False
+    if d.startswith("57") and len(d) == 12:
+        return d[2:4] == "60"
+    if len(d) == 10 and d.startswith("60"):
+        return True
+    return False
+
 HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
            "Accept": "text/html,application/xhtml+xml"}
 
 def is_landline_number(digits):
     """True if a digit string is a landline (or toll-free) number in any
     country the pipeline filters (UAE, Qatar, Bahrain, Hong Kong, Singapore,
-    Australia, UK, New Zealand, Malaysia, South Africa). A wa.me link that
+    Australia, UK, New Zealand, Malaysia, South Africa, Colombia). A wa.me link that
     carries such a number does NOT confirm WhatsApp. Added Dec 4, 2026
     (Manama run: three sites link a +973 1... landline on wa.me)."""
     d = re.sub(r"\D", "", digits or "")
@@ -234,7 +250,8 @@ def is_landline_number(digits):
             or is_bahrain_tollfree(d) or is_hongkong_landline(d)
             or is_singapore_landline(d) or is_australia_landline(d)
             or is_uk_landline(d) or is_newzealand_landline(d)
-            or is_malaysia_landline(d) or is_southafrica_landline(d))
+            or is_malaysia_landline(d) or is_southafrica_landline(d)
+            or is_colombia_landline(d))
 
 
 def normalize_phone(phone, country="MX"):
@@ -328,7 +345,7 @@ def find_for_lead(lead):
                 "website": website, "whatsapp_e164": e164(wa_digits),
                 "whatsapp_digits": wa_digits, "confidence": "confirmed",
                 "source": source, "wa_me_url": f"https://wa.me/{wa_digits}"}
-    # A UAE/Qatar/Bahrain/Hong Kong/Singapore landline (or Qatar/Bahrain
+    # A UAE/Qatar/Bahrain/Hong Kong/Singapore/Colombia landline (or Qatar/Bahrain
     # toll-free number) is not a WhatsApp number, so it is not a
     # candidate. It is recorded as "landline" with no WhatsApp number, so
     # nothing downstream treats it as a WhatsApp contact path. Checked
@@ -341,7 +358,8 @@ def find_for_lead(lead):
             or is_bahrain_tollfree(phone) or is_hongkong_landline(phone)
             or is_singapore_landline(phone) or is_australia_landline(phone)
             or is_uk_landline(phone) or is_newzealand_landline(phone)
-            or is_malaysia_landline(phone) or is_southafrica_landline(phone)):
+            or is_malaysia_landline(phone) or is_southafrica_landline(phone)
+            or is_colombia_landline(phone)):
         return {"name": name, "place_id": lead.get("place_id", ""), "phone": phone,
                 "website": website, "whatsapp_e164": "", "whatsapp_digits": "",
                 "confidence": "landline",
