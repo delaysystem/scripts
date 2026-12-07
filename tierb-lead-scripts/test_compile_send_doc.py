@@ -251,6 +251,159 @@ def test_landline_in_ab_mobile_in_ac_uses_mobile():
     assert leads[0]["phone"] == "+85268220909"
     assert skipped == []
 
+def test_antispam_exact_duplicate_draft_blocked():
+    # Two rows, different phones, byte-identical draft: only the first
+    # is kept. This is the Dec 2 batch problem (106 rows, 31 texts).
+    a = row(name="Alpha Salon", whatsapp="WhatsApp +971554360146",
+            phone="Phone +971554360146")
+    b = row(name="Beta Salon", whatsapp="WhatsApp +971554360147",
+            phone="Phone +971554360147")
+    leads, skipped = csd.compile_leads([a, b], "abu-dhabi")
+    assert len(leads) == 1 and leads[0]["row"] == 2
+    assert len(skipped) == 1
+    assert "identical draft text" in skipped[0][2]
+    assert "row 2" in skipped[0][2]
+
+
+def test_antispam_duplicate_phone_blocked():
+    # Two rows, same phone, different drafts: only the first is kept.
+    a = row(name="Alpha Salon", draft="Hi team at Alpha Salon, first draft. Maximo")
+    b = row(name="Beta Salon", draft="Hi team at Beta Salon, second draft. Maximo")
+    leads, skipped = csd.compile_leads([a, b], "abu-dhabi")
+    assert len(leads) == 1 and leads[0]["row"] == 2
+    assert len(skipped) == 1
+    assert "same phone number" in skipped[0][2]
+
+
+def test_antispam_spam_trigger_draft_blocked():
+    # "!!!" and a URL shortener are spam triggers; a clean draft passes.
+    assert csd.draft_spam_flags("Hi team, clean draft. Maximo") == []
+    bad1 = row(draft="Hi team, amazing!!! Act now!!! Maximo")
+    bad2 = row(draft="Hi team, see bit.ly/abc for more. Maximo")
+    leads, skipped = csd.compile_leads([bad1, bad2], "abu-dhabi")
+    assert len(leads) == 0 and len(skipped) == 2
+    assert all(s[2].startswith("anti-spam:") for s in skipped)
+    # "Reply YES" is legitimate template language, not a spam flag.
+    assert csd.draft_spam_flags("Hi team, reply YES and I will send a clip. Maximo") == []
+
+
+def test_antispam_skeleton_groups_same_template():
+    # Same body, different business name in the greeting: same skeleton.
+    d1 = "Hi Alpha Salon, you do not have an AI assistant. Maximo"
+    d2 = "Hi Beta Salon, you do not have an AI assistant. Maximo"
+    assert csd.draft_skeleton(d1, "Alpha Salon") == csd.draft_skeleton(d2, "Beta Salon")
+    # Different body: different skeleton.
+    d3 = "Hi Alpha Salon, your site needs a booking page. Maximo"
+    assert csd.draft_skeleton(d1, "Alpha Salon") != csd.draft_skeleton(d3, "Alpha Salon")
+
+
+def test_antispam_batches_spread_same_skeleton():
+    # 10 leads sharing one skeleton, batch size 15: the cap of 3 per
+    # batch forces them across at least 4 batches. No lead is dropped.
+    leads = [{"row": i, "skeleton": "same template body"} for i in range(1, 11)]
+    parts = csd.batches(leads)
+    assert sum(len(p) for p in parts) == 10
+    assert len(parts) == 4
+    assert [len(p) for p in parts] == [3, 3, 3, 1]
+    # Leads with no skeleton never collide with each other.
+    parts = csd.batches([{"row": i} for i in range(1, 32)])
+    assert [len(p) for p in parts] == [15, 15, 1]
+
+
+def test_antispam_doc_carries_system_and_pacing():
+    leads, _ = csd.compile_leads([row()], "abu-dhabi")
+    doc = csd.render_doc("abu-dhabi", "2026-12-05", leads, [])
+    assert "Anti-spam system" in doc
+    assert "60 to 90 seconds" in doc
+    assert "10 minutes" in doc
+    assert "50 sends per day" in doc
+    assert "Circuit breaker" in doc
+    assert "3 sends in a row" in doc
+    assert "consecutive FAILED" in doc
+    assert "5 NOT ON WHATSAPP" in doc
+    assert "distinct draft templates" in doc
+    assert "no batch holds more than" in doc
+    # The old "pause a few seconds" pacing is gone.
+    assert "Pause a few seconds" not in doc
+
+
+def test_antispam_stats_count_blocks():
+    # One duplicate draft and one duplicate phone are counted in the doc.
+    a = row(name="Alpha Salon", whatsapp="WhatsApp +971554360146",
+            phone="Phone +971554360146")
+    b = row(name="Beta Salon", whatsapp="WhatsApp +971554360147",
+            phone="Phone +971554360147")  # same draft as a
+    c = row(name="Gamma Salon", draft="Hi team at Gamma Salon, other draft. Maximo",
+            whatsapp="WhatsApp +971554360148", phone="Phone +971554360148")
+    leads, skipped = csd.compile_leads([a, b, c], "abu-dhabi")
+    assert len(leads) == 2 and len(skipped) == 1
+    stats = csd.antispam_stats(leads, skipped)
+    assert stats["dup_draft_n"] == 1
+    assert stats["dup_phone_n"] == 0
+    assert stats["skeleton_n"] == 2
+    doc = csd.render_doc("abu-dhabi", "2026-12-05", leads, skipped)
+    assert "1 leads blocked for byte-identical draft text" in doc
+
+
+def test_ledger_assigned_row_skipped():  # Joe, Dec 6, 2026: a lead
+    # assigned to a closer never reaches a send doc. The skip names
+    # the rep, so the skipped table shows why instead of going silent.
+    a = row(name="Alpha Salon", draft="Hi team at Alpha Salon, first draft. Maximo")
+    b = row(name="Beta Salon", draft="Hi team at Beta Salon, second draft. Maximo",
+            whatsapp="WhatsApp +971554360147", phone="Phone +971554360147")
+    assigned = {2: {"rep": "batch-1", "assigned_date": "2026-12-06"}}
+    leads, skipped = csd.compile_leads([a, b], "abu-dhabi", assigned)
+    assert len(leads) == 1 and leads[0]["row"] == 3
+    assert len(skipped) == 1
+    assert "batch-1" in skipped[0][2]
+    assert "assignment ledger" in skipped[0][2]
+    # Without the ledger, both rows are send-ready.
+    leads, skipped = csd.compile_leads([a, b], "abu-dhabi")
+    assert len(leads) == 2 and skipped == []
+
+
+def test_ledger_load_missing_file_is_empty():
+    assert csd.load_assigned_rows("/nonexistent/path/assignments.json") == {}
+
+
+def test_ledger_load_reads_rep_and_date():
+    import json
+    import tempfile
+    data = {"assignments": [
+        {"crm_row": 858, "business": "Dra. Isabel Garibaldi",
+         "rep": "batch-1", "assigned_date": "2026-12-06"},
+        {"crm_row": 2040, "business": "Fitness Mexicali",
+         "rep": "batch-1", "assigned_date": "2026-12-06"}]}
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump(data, f)
+        path = f.name
+    try:
+        loaded = csd.load_assigned_rows(path)
+        assert loaded[858]["rep"] == "batch-1"
+        assert loaded[2040]["assigned_date"] == "2026-12-06"
+        assert len(loaded) == 2
+    finally:
+        os.unlink(path)
+
+
+def test_ledger_corrupt_is_hard_error():
+    # A corrupt ledger must fail loudly: failing silently would let a
+    # rep's lead back into a send doc.
+    import tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        f.write("{not json")
+        path = f.name
+    try:
+        try:
+            csd.load_assigned_rows(path)
+        except RuntimeError as e:
+            assert "assignment ledger unreadable" in str(e)
+        else:
+            raise AssertionError("corrupt ledger did not raise")
+    finally:
+        os.unlink(path)
+
+
 TESTS = [test_phone_parse, test_phone_prefers_mobile_over_landline,
          test_local_number_is_skipped, test_city_match, test_compile_leads_filters,
          test_phone_fallback_ac, test_batches,
@@ -264,7 +417,18 @@ TESTS = [test_phone_parse, test_phone_prefers_mobile_over_landline,
          test_ab_phone_strips_trailing_label_paren,
          test_is_landline_number,
          test_landline_only_lead_skipped,
-         test_landline_in_ab_mobile_in_ac_uses_mobile]
+         test_landline_in_ab_mobile_in_ac_uses_mobile,
+         test_antispam_exact_duplicate_draft_blocked,
+         test_antispam_duplicate_phone_blocked,
+         test_antispam_spam_trigger_draft_blocked,
+         test_antispam_skeleton_groups_same_template,
+         test_antispam_batches_spread_same_skeleton,
+         test_antispam_doc_carries_system_and_pacing,
+         test_antispam_stats_count_blocks,
+         test_ledger_assigned_row_skipped,
+         test_ledger_load_missing_file_is_empty,
+         test_ledger_load_reads_rep_and_date,
+         test_ledger_corrupt_is_hard_error]
 
 
 def main():

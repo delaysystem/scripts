@@ -35,6 +35,12 @@ these hold in the CRM sheet:
   - column T is "Not Contacted"
   - column Q holds a real draft (not empty, not XXXXX)
   - column AB (fallback AC) holds a phone number
+  - the row is not in the closer assignment ledger
+    (~/workspace/upwork-closers/assignments.json): a lead assigned to
+    an Upwork closer belongs to that rep alone and never reaches a
+    send doc (Joe, Dec 6, 2026). The ledger is the single source of
+    truth for who owns which lead; the compiler checks it on every
+    run, so a rep's lead can never come back through Joe's queue.
   - column E (Location) matches the --city argument
   - the draft is 65 words or fewer and contains no link
 
@@ -45,6 +51,31 @@ Rules enforced by the compiler, not by the reader:
   - Rows are deduped by CRM sheet row and sorted by sheet row
     ascending, so batches are stable.
   - Batches are 15 leads, the same batch size the Tier A promotion runs.
+
+Anti-spam system (Joe, Dec 5, 2026): WhatsApp bans numbers that send
+many identical messages fast, and this account was already signed out
+once for spam after 48 rapid sends. So the compiler enforces, before
+any doc is written:
+  - Exact-duplicate drafts are blocked: two rows with byte-identical
+    draft text (the Dec 2 batch left 106 rows sharing 31 identical
+    texts) keep only the first row; the rest are skipped.
+  - Duplicate recipients are blocked: two rows with the same phone
+    number keep only the first; the rest are skipped.
+  - Spam-trigger drafts are blocked: a draft with a link, with "!!!"
+    or two or more "!", or with a URL shortener (bit.ly, tinyurl,
+    t.co, goo.gl) is skipped.
+  - Same-template drafts are SPREAD, not deleted: drafts that share
+    a skeleton (same body once the greeting, the business name and
+    the sign-off are stripped) are capped at 3 per batch, so no
+    single burst of 15 sends is mostly identical text. The batch
+    builder distributes them across batches; no lead is dropped
+    for sharing a skeleton.
+  The generated doc then tells the runner the pacing that keeps the
+  number alive: a random 60-90 second delay between sends, a 10
+  minute cool-down between batches, at most 50 sends per day, and a
+  circuit breaker that stops the run on 3 consecutive failures or 5
+  NOT ON WHATSAPP in one batch. The doc carries the anti-spam stats
+  so Joe can see what was blocked and how spread out the batches are.
 
 Usage:
   python3 compile_send_doc.py --city abu-dhabi
@@ -74,8 +105,22 @@ from datetime import date
 BATCH_SIZE = 15
 MAX_DRAFT_WORDS = 65
 
+# Anti-spam system (Joe, Dec 5, 2026). See the module docstring.
+MAX_SAME_SKELETON_PER_BATCH = 3   # same-template drafts per batch
+MIN_SEND_DELAY_S = 60             # randomized delay between sends
+MAX_SEND_DELAY_S = 90
+BATCH_COOLDOWN_MIN = 10           # cool-down between batches
+MAX_SENDS_PER_DAY = 50            # per WhatsApp number, per day
+MAX_CONSEC_FAILURES = 3           # circuit breaker: consecutive FAILED
+MAX_NOT_ON_WHATSAPP_PER_BATCH = 5 # circuit breaker: per batch
+
+URL_SHORTENERS = ("bit.ly", "tinyurl", "t.co", "goo.gl", "ow.ly",
+                  "is.gd", "buff.ly", "rebrand.ly")
+
 SHEET_ID = "1sUu_1yjpzI-uLkxX_FPbEU8doZZ4aGNP5bFfSOVjGlI"
 SHEETS_CLI = "/opt/hatch/bin/hatch_gws_cli"
+LEDGER_PATH = os.path.join(os.path.expanduser("~"), "workspace",
+                           "upwork-closers", "assignments.json")
 
 # Column indices (0-based) in the Leads CRM tab, range A:AG.
 COL_NAME = 1       # B Company
@@ -179,6 +224,47 @@ def draft_has_link(draft):
     return "http" in lowered or "www." in lowered
 
 
+def draft_text_key(draft):
+    """Normalized exact-text key: collapse all whitespace to single
+    spaces. Two drafts with the same key are byte-identical for
+    sending purposes (the Dec 2 batch left 106 rows sharing 31
+    identical texts)."""
+    return " ".join(str(draft or "").split())
+
+
+def draft_skeleton(draft, name=""):
+    """Template skeleton of a draft: lowercase, greeting stripped,
+    business name replaced, sign-off stripped, punctuation stripped,
+    whitespace collapsed. Two drafts with the same skeleton are the
+    same template with different names filled in. Used only to SPREAD
+    same-template drafts across batches, never to delete a lead."""
+    s = str(draft or "").lower()
+    # Greeting: "hi <name>," / "hola <name>," up to the first comma.
+    s = re.sub(r"^\s*(hi|hola)\b[^,]*,", "", s)
+    if name:
+        s = s.replace(str(name).lower(), " <business> ")
+    s = re.sub(r"\bmaximo\s*$", "", s)
+    s = re.sub(r"[^a-z0-9 ]", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def draft_spam_flags(draft):
+    """Spam-trigger flags in a draft, beyond the link check above.
+    Returns a list of human-readable reasons (empty when clean).
+    ALL-CAPS is deliberately not flagged: the template legitimately
+    uses "Reply YES" and business names are often all caps."""
+    flags = []
+    text = str(draft or "")
+    lowered = text.lower()
+    if "!!!" in text or text.count("!") >= 2:
+        flags.append("draft has repeated exclamation marks")
+    for short in URL_SHORTENERS:
+        if short in lowered:
+            flags.append("draft contains a URL shortener (%s)" % short)
+            break
+    return flags
+
+
 def fetch_sheet_rows(sheet_id=SHEET_ID):
     """Read the whole Leads CRM tab (A2:AG) through the Sheets CLI."""
     cmd = [SHEETS_CLI, "sheets", "spreadsheets", "values", "get",
@@ -203,11 +289,38 @@ def confidence_band(notes):
     return m.group(1).capitalize() if m else ""
 
 
-def compile_leads(rows, city):
+def load_assigned_rows(path=LEDGER_PATH):
+    """CRM rows already assigned to a closer, from the ledger.
+
+    Returns {crm_row: assignment dict}. A missing ledger means
+    nothing is assigned yet. A corrupt ledger is a hard error: failing
+    silently would let a rep's lead back into a send doc.
+    """
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (ValueError, OSError) as e:
+        raise RuntimeError("assignment ledger unreadable (%s): %s"
+                           % (path, e))
+    out = {}
+    for a in data.get("assignments", []):
+        out[int(a["crm_row"])] = a
+    return out
+
+
+def compile_leads(rows, city, assigned=None):
     """Filter sheet rows to send-ready leads for `city`.
 
     Returns (leads, skipped). A lead is a dict with row, name, website,
     phone, draft, score. A skipped entry is (row, name, reason).
+
+    `assigned` is the ledger mapping from load_assigned_rows: rows in
+    it belong to a closer and are skipped with the rep named, so a
+    rep's lead never reaches a send doc. None means no ledger check
+    (callers that filter assignments themselves, like assign_leads.py,
+    pass nothing and keep their own reporting).
 
     Send rule (Joe, Dec 5, 2026): a Low or Medium lead reaches the doc
     only when it passed the live WhatsApp check (V "Verified"). A High
@@ -221,6 +334,8 @@ def compile_leads(rows, city):
     """
     want = slugify(city)
     seen = set()
+    seen_phones = set()      # anti-spam: one send per phone number
+    seen_draft_texts = {}    # anti-spam: draft text key -> first row
     leads, skipped = [], []
     for i, v in enumerate(rows):
         row = i + 2  # range starts at sheet row 2
@@ -234,6 +349,18 @@ def compile_leads(rows, city):
         name = g(COL_NAME)
         location = g(COL_LOCATION)
         if want not in slugify(location):
+            continue
+        if assigned and row in assigned:
+            # A rep owns this lead. It never reaches a send doc, so
+            # Joe can never double-contact a business a closer is
+            # already working. Named in the skipped table, not silent.
+            a = assigned[row]
+            skipped.append((row, name,
+                            "assigned to closer %s on %s (assignment "
+                            "ledger); a rep owns this lead, it never "
+                            "reaches a send doc"
+                            % (a.get("rep", "?"),
+                               a.get("assigned_date", "?"))))
             continue
         verified = g(COL_VERIFIED)
         if verified == "Verified":
@@ -252,6 +379,11 @@ def compile_leads(rows, city):
             continue
         if draft_has_link(draft):
             skipped.append((row, name, "draft contains a link"))
+            continue
+        spam_flags = draft_spam_flags(draft)
+        if spam_flags:
+            skipped.append((row, name,
+                            "anti-spam: " + "; ".join(spam_flags)))
             continue
         if draft_word_count(draft) > MAX_DRAFT_WORDS:
             skipped.append((row, name,
@@ -290,6 +422,26 @@ def compile_leads(rows, city):
                             "phone not in international format (no + country code): %s"
                             % phone.strip()))
             continue
+        # Anti-spam: one send per phone number. Two CRM rows sharing
+        # a number (same business twice, or a shared line) keep only
+        # the first; the rest never reach the doc.
+        phone_key = digits_only(phone)
+        if phone_key in seen_phones:
+            skipped.append((row, name,
+                            "anti-spam: same phone number as an earlier "
+                            "lead in this doc (duplicate recipient)"))
+            continue
+        seen_phones.add(phone_key)
+        # Anti-spam: byte-identical draft text. Two rows with the same
+        # draft keep only the first; the rest are skipped. This is the
+        # Dec 2 batch problem (106 rows sharing 31 identical texts).
+        text_key = draft_text_key(draft)
+        if text_key in seen_draft_texts:
+            skipped.append((row, name,
+                            "anti-spam: identical draft text to row %s "
+                            "(duplicate draft, blocked)" % seen_draft_texts[text_key]))
+            continue
+        seen_draft_texts[text_key] = row
         leads.append({
             "row": row,
             "name": name,
@@ -297,14 +449,39 @@ def compile_leads(rows, city):
             "phone": phone,
             "draft": draft,
             "score": g(COL_SCORE),
+            "skeleton": draft_skeleton(draft, name),
         })
     leads.sort(key=lambda r: r["row"])
     return leads, skipped
 
 
-def batches(leads, size=BATCH_SIZE):
-    """Split leads into batches of `size`, in order."""
-    return [leads[i:i + size] for i in range(0, len(leads), size)]
+def batches(leads, size=BATCH_SIZE,
+            max_same_skeleton=MAX_SAME_SKELETON_PER_BATCH):
+    """Split leads into batches of `size`, in row order, with the
+    anti-spam skeleton cap: at most `max_same_skeleton` drafts sharing
+    one skeleton per batch. Same-template drafts are distributed
+    across batches so no single burst of sends is mostly identical
+    text; no lead is dropped for sharing a skeleton. A lead with no
+    skeleton (e.g. a hand-built list in tests) never collides with
+    another: it is treated as unique."""
+    parts = []
+    counts = []  # per-batch Counter of skeletons
+    for lead in leads:
+        skel = lead.get("skeleton") or ("__unique__%s" % lead.get("row"))
+        placed = False
+        for idx, part in enumerate(parts):
+            if len(part) >= size:
+                continue
+            if counts[idx].get(skel, 0) >= max_same_skeleton:
+                continue
+            part.append(lead)
+            counts[idx][skel] = counts[idx].get(skel, 0) + 1
+            placed = True
+            break
+        if not placed:
+            parts.append([lead])
+            counts.append({skel: 1})
+    return parts
 
 
 DOC_TEMPLATE = """# WhatsApp send — {city} ({date})
@@ -330,6 +507,46 @@ Counts: {total_n} leads to send, {batch_n} batches of up to 15,
 {skipped_n} skipped (listed at the end). When a lead replies YES,
 the video follow-up below says which clip to send and what caption
 goes with it.
+
+## Anti-spam system (read this before you send anything)
+
+WhatsApp bans numbers that send many identical messages fast. This
+account was already signed out once for spam after 48 rapid sends.
+The compiler already blocked the worst of it, and the pacing below
+keeps the number alive. Do not speed any of it up.
+
+What the compiler already did for this doc:
+
+- {dup_draft_n} leads blocked for byte-identical draft text (the same
+  message twice is a spam signature; only the first row was kept).
+- {dup_phone_n} leads blocked for sharing a phone number with another
+  lead in this doc (one send per number, never two).
+- {spam_flag_n} leads blocked for spam-trigger content (a link, a URL
+  shortener, or repeated exclamation marks).
+- {skeleton_n} distinct draft templates across {total_n} leads. The
+  most common template appears {max_skeleton_n} times in the whole
+  doc, and no batch holds more than {max_skeleton_per_batch_n} of it:
+  same-template drafts are spread across batches, never bunched
+  into one burst.
+
+Pacing you must follow (these are hard rules, not suggestions):
+
+- **Wait a RANDOM 60 to 90 seconds between sends.** Pick a fresh
+  random delay each time; never send on a fixed rhythm. A fixed
+  rhythm is itself a spam signal. This replaces the old "pause a
+  few seconds".
+- **Cool down 10 minutes between batches.** After the last send of a
+  batch, wait 10 minutes before opening the first number of the
+  next batch. Use the time to save the batch results to disk.
+- **At most 50 sends per day from this WhatsApp number.** When you
+  have sent 50, STOP for the day, even if batches remain. Save the
+  results file and report where you stopped. Resume the next day
+  from the next unsent batch.
+- **Circuit breaker: stop the whole run** if 3 sends in a row FAIL,
+  or if 5 leads in one batch come back NOT ON WHATSAPP, or if
+  WhatsApp Web shows any warning, limit, or block. Report exactly
+  where you stopped. Do not retry blindly, do not start a new batch
+  to work around it.
 
 ## Prerequisites (do not skip)
 
@@ -394,12 +611,16 @@ Enter twice.
   the message. If a draft reads wrong, stop that lead and report it;
   do not fix it yourself.
 - **One lead at a time, in batch order.** Wait for each result before
-  opening the next number. Pause a few seconds between sends.
+  opening the next number. Wait a RANDOM 60 to 90 seconds between
+  sends, cool down 10 minutes between batches, and never send more
+  than 50 in one day (see the Anti-spam system above). Never rush
+  a batch to finish it.
 - **Never send to anyone not in this doc.** Never send twice to the same number. If a send fails, report FAILED with the reason and move on; do not retry the same lead in this run.
 - **Stop instantly and report** if WhatsApp Web shows any warning,
   limit, block, or logs you out, or if a tab closes on its own. Do not
   retry blindly. Report exactly where you stopped and which leads are
-  still unsent.
+  still unsent. The circuit breaker also stops the run on 3
+  consecutive FAILED sends or 5 NOT ON WHATSAPP in one batch.
 - **A sent message is confirmed only when it appears in the chat.**
   After pressing Enter, take a snapshot and confirm the draft text is
   visible as a sent message before moving on.
@@ -408,21 +629,30 @@ Enter twice.
 
 For each lead, in order:
 
-1. Call `navigate_page` with the lead's click-to-chat URL:
+1. Before opening the lead, wait a RANDOM 60 to 90 seconds since the
+   previous send (skip the wait before the very first send of the
+   day). Pick a fresh random delay each time; never use a fixed
+   interval. If this is the first lead of a new batch, the 10 minute
+   batch cool-down replaces this wait.
+2. Call `navigate_page` with the lead's click-to-chat URL:
    `https://web.whatsapp.com/send?phone=<digits>` (digits only, no `+`,
    already built for you in the table below).
-2. Wait for the page to settle, then call `take_snapshot`.
+3. Wait for the page to settle, then call `take_snapshot`.
    - If WhatsApp shows the number is not on WhatsApp, do NOT send.
      Record NOT ON WHATSAPP in the results file, write in column Z:
-     `{date}: WhatsApp Web check: number no longer on WhatsApp. Stays Tier B.` Leave T and V untouched, and move on.
+     `{date}: WhatsApp Web check: number no longer on WhatsApp. Stays Tier B.` Leave T and V untouched, and move on. If this is the 5th NOT ON WHATSAPP in this batch, STOP the whole run (circuit breaker) and report.
    - If a chat window opens, continue.
-3. Click the message box, type the draft EXACTLY as written in the
+4. Click the message box, type the draft EXACTLY as written in the
    table (every word, every comma), and press Enter ONCE.
-4. Call `take_snapshot` and confirm the draft text is visible as a
+5. Call `take_snapshot` and confirm the draft text is visible as a
    sent message in the chat. If it is not visible, record FAILED with
-   the reason and move on; do not press Enter again.
-5. Save the result to the results file immediately (see below),
-   before opening the next lead.
+   the reason and move on; do not press Enter again. If this is the
+   3rd consecutive FAILED, STOP the whole run (circuit breaker) and
+   report.
+6. Save the result to the results file immediately (see below),
+   before opening the next lead. Count the send toward the daily
+   cap of 50: at 50 sends, STOP for the day and report where you
+   stopped, even if batches remain.
 
 ## When a lead replies YES (send the video)
 
@@ -539,14 +769,47 @@ def skipped_table(skipped):
     return "\n".join(lines)
 
 
+def antispam_stats(leads, skipped, batch_size=BATCH_SIZE):
+    """Anti-spam numbers for the doc: what the compiler blocked, and
+    how spread out the batches are. Counts come from the skipped
+    reasons and the lead skeletons; nothing here re-reads the sheet."""
+    dup_draft = sum(1 for s in skipped if "identical draft text" in s[2])
+    dup_phone = sum(1 for s in skipped if "same phone number" in s[2])
+    spam_flag = sum(1 for s in skipped if s[2].startswith("anti-spam:"))
+    skels = {}
+    for lead in leads:
+        sk = lead.get("skeleton") or ("__unique__%s" % lead.get("row"))
+        skels[sk] = skels.get(sk, 0) + 1
+    max_skel = max(skels.values()) if skels else 0
+    parts = batches(leads, batch_size)
+    max_per_batch = 0
+    for part in parts:
+        counts = {}
+        for lead in part:
+            sk = lead.get("skeleton") or ("__unique__%s" % lead.get("row"))
+            counts[sk] = counts.get(sk, 0) + 1
+        if counts:
+            max_per_batch = max(max_per_batch, max(counts.values()))
+    return {
+        "dup_draft_n": dup_draft,
+        "dup_phone_n": dup_phone,
+        "spam_flag_n": spam_flag,
+        "skeleton_n": len(skels),
+        "max_skeleton_n": max_skel,
+        "max_skeleton_per_batch_n": max_per_batch,
+    }
+
+
 def render_doc(city, run_date, leads, skipped, batch_size=BATCH_SIZE):
     parts = batches(leads, batch_size)
     batch_tables = "\n".join(batch_table(i, b) for i, b in enumerate(parts, 1))
+    stats = antispam_stats(leads, skipped, batch_size)
     return DOC_TEMPLATE.format(
         city=city, date=run_date,
         total_n=len(leads), batch_n=len(parts), skipped_n=len(skipped),
         batch_tables=batch_tables,
         skipped_table=skipped_table(skipped),
+        **stats,
     )
 
 
@@ -564,7 +827,8 @@ def main(argv=None):
 
     slug = slugify(args.city).replace(" ", "-")
     rows = fetch_sheet_rows(args.sheet_id)
-    leads, skipped = compile_leads(rows, args.city)
+    assigned = load_assigned_rows()
+    leads, skipped = compile_leads(rows, args.city, assigned)
     if not leads and not skipped:
         print("%s: no send-ready leads found" % args.city)
         return 1
