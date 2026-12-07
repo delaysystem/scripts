@@ -367,6 +367,14 @@ def build(c, channel=None, variant="A", lang=None):
     # the name. After trimming, strip a trailing "&"/"and"/preposition so the
     # greeting never ends on a dangling word ("Downtown Nail &", "San Diego
     # Periodontics &").
+    # The name trim only helps when the name is actually IN the draft. When
+    # the greeting uses a decision-maker name ("Hola Dr. Rodriguez,") the
+    # business name never appears, so trimming it cannot shorten the draft:
+    # the old loop chopped the name word by word down to one word and still
+    # returned a 65-word draft, and the chopped name reached the CRM as
+    # name_clean (Cartagena run, Dec 7, 2026: "Cartagena English Speaking
+    # Dentist" became "Cartagena"). Stop trimming when the name is not in
+    # the draft; the caller skips the still-long draft instead.
     def trim_name(nm):
         words = nm.split()
         while words and words[-1].lower() in DANGLING_WORDS:
@@ -374,7 +382,7 @@ def build(c, channel=None, variant="A", lang=None):
         return " ".join(words) or nm
     if len(draft.split()) >= 65:
         draft = draft.replace("Hola equipo de ", "Hola ").replace("Hi team at ", "Hi ")
-    while len(draft.split()) >= 65 and len(name.split()) > 1:
+    while len(draft.split()) >= 65 and len(name.split()) > 1 and name in draft:
         name = trim_name(" ".join(name.split()[:-1]))
         draft = render(name)
         if len(draft.split()) >= 65:
