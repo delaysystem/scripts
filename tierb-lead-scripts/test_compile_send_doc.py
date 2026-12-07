@@ -65,6 +65,12 @@ def test_local_number_is_skipped():
 def test_city_match():
     assert csd.slugify("Abu Dhabi") == "abu dhabi"
     assert csd.slugify("abu-dhabi") == "abu dhabi"
+    # Accents fold: 'Bogotá, Colombia' matches --city bogota (Dec 6, 2026:
+    # the location check dropped every Bogota row before the fold).
+    assert csd.slugify("Bogotá, Colombia") == "bogota, colombia"
+    assert csd.slugify("Bogotá") == "bogota"
+    leads, _ = csd.compile_leads([row(location="Bogotá, Colombia")], "bogota")
+    assert len(leads) == 1
     leads, _ = csd.compile_leads([row()], "abu-dhabi")
     assert len(leads) == 1
     leads, _ = csd.compile_leads([row()], "Abu Dhabi")

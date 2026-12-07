@@ -9,8 +9,10 @@ full manual read, and writes findings to {slug}-audit-rows.json:
 - junk names: name is the city, ends with a building/street word, contains an
   address phrase, too short (<3 chars), dangling punctuation
 - draft errors: >65 words, contains a link, contains "verified", contains
-  "nobody"/"nadie", contains "WhatsApp" in an SMS-channel draft, contains
-  Spanish-only words in an English draft, "a appointment"
+  "nobody"/"nadie", contains "WhatsApp" in an SMS-channel draft (a
+  WhatsApp-channel draft legitimately says it), contains Spanish-only
+  words in an English draft (a "Hola" draft is Spanish by design),
+  "a appointment"
 - DM name: a chrome/generic word (from gapcheck.CHROME_WORDS) or a
   business-type word, not a person's name
 - vertical mismatch: the name contains a strong vertical keyword that
@@ -243,15 +245,25 @@ def main():
                 fix(r, "draft", "draft contains 'verified'")
             if "nobody" in draft.lower() or "nadie" in draft.lower():
                 fix(r, "draft", "draft contains 'nobody'/'nadie'")
-            if "whatsapp" in draft.lower():
+            # "WhatsApp" is only an error in an SMS-channel draft: a
+            # WhatsApp-channel draft legitimately says "en su WhatsApp" /
+            # "on your WhatsApp". The sheet row's channel (column AG)
+            # decides; an empty channel keeps the old behaviour (flag).
+            # Fixed Dec 6, 2026 (Bogota run: every Spanish WhatsApp draft
+            # was wrongly flagged as an SMS error).
+            if "whatsapp" in draft.lower() and (r.get("channel", "") or "").strip().lower() != "whatsapp":
                 fix(r, "draft", "SMS draft mentions WhatsApp")
             if "a appointment" in draft.lower():
                 fix(r, "draft", "draft says 'a appointment'")
-            # Spanish words must match as WHOLE words, not substrings:
-            # the substring check flagged "Nicholas" because it contains
-            # "hola" (N-i-c-hola-s). Fixed Dec 5, 2026 (Melbourne audit).
+            # Spanish words are only an error in an English draft: a
+            # Spanish draft ("Hola ...") is Spanish by design. The greeting
+            # decides the draft language (the template always opens "Hola"
+            # in Spanish, "Hi" in English). Fixed Dec 6, 2026 (Bogota run:
+            # all 364 Spanish drafts were wrongly flagged as English
+            # drafts containing Spanish words).
             _draft_words = set(re.findall(r"[a-záéíóúñ]+", draft.lower()))
-            if any(w.strip(",") in _draft_words for w in SPANISH_WORDS):
+            if (not draft.lstrip().lower().startswith("hola")
+                    and any(w.strip(",") in _draft_words for w in SPANISH_WORDS)):
                 fix(r, "draft", "English draft contains Spanish words")
         # DM name: a chrome/generic word, not a person's name. Strip a
         # leading "Dr." first: "Dr." is a title, and "dr" is in the chrome

@@ -100,6 +100,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 from datetime import date
 
 BATCH_SIZE = 15
@@ -217,8 +218,14 @@ def is_landline_number(phone):
 
 
 def slugify(text):
-    """Normalize a city for matching: 'Abu Dhabi' and 'abu-dhabi' agree."""
-    return re.sub(r"\s+", " ", str(text or "").lower().replace("-", " ")).strip()
+    """Normalize a city for matching: 'Abu Dhabi' and 'abu-dhabi' agree.
+    Accents fold too: 'Bogotá' matches 'bogota'. Without the fold the
+    location check drops every row of an accented city: 'bogota' is not
+    a substring of 'bogotá, colombia'. Fixed Dec 6, 2026 (Bogota run:
+    compile_send_doc found zero send-ready leads)."""
+    t = unicodedata.normalize("NFKD", str(text or ""))
+    t = "".join(ch for ch in t if not unicodedata.combining(ch))
+    return re.sub(r"\s+", " ", t.lower().replace("-", " ")).strip()
 
 
 def draft_word_count(draft):
