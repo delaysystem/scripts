@@ -79,6 +79,22 @@ def test_city_match():
     assert len(leads) == 0 and len(skipped) == 0  # wrong city: not even skipped
 
 
+def test_city_match_is_exact_not_substring():
+    # Dec 7, 2026 (Cali run): 'cali' is a substring of 'mexicali', so the
+    # old substring check pulled every Mexicali row into the Cali send
+    # doc (517 leads instead of ~240). The city part must match exactly.
+    assert csd.location_city("Cali, Colombia") == "cali"
+    assert csd.location_city("Mexicali, Mexico") == "mexicali"
+    leads, _ = csd.compile_leads([row(location="Mexicali, Mexico")], "cali")
+    assert len(leads) == 0
+    leads, _ = csd.compile_leads([row(location="Mexicali, Mexico")], "mexicali")
+    assert len(leads) == 1
+    leads, _ = csd.compile_leads([row(location="Cali, Colombia")], "cali")
+    assert len(leads) == 1
+    leads, _ = csd.compile_leads([row(location="Cali, Colombia")], "mexicali")
+    assert len(leads) == 0
+
+
 def test_compile_leads_filters():
     good = row()
     cases = [
@@ -411,7 +427,8 @@ def test_ledger_corrupt_is_hard_error():
 
 
 TESTS = [test_phone_parse, test_phone_prefers_mobile_over_landline,
-         test_local_number_is_skipped, test_city_match, test_compile_leads_filters,
+         test_local_number_is_skipped, test_city_match,
+         test_city_match_is_exact_not_substring, test_compile_leads_filters,
          test_phone_fallback_ac, test_batches,
          test_render_doc_has_no_ai_agent_check,
          test_high_tierb_included_without_live_check,

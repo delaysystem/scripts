@@ -228,6 +228,17 @@ def slugify(text):
     return re.sub(r"\s+", " ", t.lower().replace("-", " ")).strip()
 
 
+def location_city(location):
+    """The city part of a Location value: 'Cali, Colombia' -> 'cali'.
+
+    The city is the part before the first comma, compared exactly. A
+    substring match is wrong here: 'cali' is a substring of 'mexicali',
+    so the old check pulled every Mexicali row into the Cali send doc
+    (Dec 7, 2026, Cali run: 517 leads instead of ~240). Fixed Dec 7, 2026.
+    """
+    return slugify(location).split(",")[0].strip()
+
+
 def draft_word_count(draft):
     return len(str(draft or "").split())
 
@@ -361,7 +372,7 @@ def compile_leads(rows, city, assigned=None):
 
         name = g(COL_NAME)
         location = g(COL_LOCATION)
-        if want not in slugify(location):
+        if location_city(location) != want:
             continue
         if assigned and row in assigned:
             # A rep owns this lead. It never reaches a send doc, so
